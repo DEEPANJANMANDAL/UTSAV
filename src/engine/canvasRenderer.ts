@@ -19,6 +19,10 @@ export interface CanvasBoardState {
   trace: TraceResult;
   completed: boolean;
   hintCoord?: GridCoord | null;
+  gateOpen?: boolean;
+  beatPhase?: number;
+  isSandhiFinale?: boolean;
+  sandhiProgress?: number;
 }
 
 interface AmbientParticle {
@@ -307,26 +311,93 @@ function drawBoard(
     }
     ctx.stroke();
 
-    // Subtle impact flare where the beam stops on a wall
+    // Subtle impact flare where the beam stops on a wall or closed dhak gate
     for (const seg of board.trace.segments) {
-      if (!seg.hitWall) continue;
+      if (!seg.hitWall && !seg.hitGate) continue;
       const tx = originX + (seg.to.col + 0.5) * tileSize;
       const ty = originY + (seg.to.row + 0.5) * tileSize;
-      ctx.fillStyle = theme.beamCore;
+      ctx.fillStyle = seg.hitGate ? theme.accent : theme.beamCore;
       ctx.beginPath();
-      ctx.arc(tx, ty, Math.max(3.5, tileSize * 0.09) * pulse, 0, Math.PI * 2);
+      ctx.arc(tx, ty, Math.max(3.8, tileSize * 0.1) * pulse, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // Render tiles (walls, emitters, mirrors, receivers)
+  // Render tiles (walls, gates, emitters, mirrors, receivers)
   const litSet = new Set(board.trace.litReceivers);
+  const gateIsOpen = board.gateOpen ?? true;
+  const beatPhase = board.beatPhase ?? 0;
+
   for (const tile of board.tiles) {
     const cx = originX + (tile.col + 0.5) * tileSize;
     const cy = originY + (tile.row + 0.5) * tileSize;
 
-    if (tile.kind === 'wall') {
+    if (tile.kind === 'gate') {
+      const inset = 4;
+      const size = tileSize - inset * 2;
+      const gx = originX + tile.col * tileSize + inset;
+      const gy = originY + tile.row * tileSize + inset;
+      const beatPulse = Math.max(0, 1 - beatPhase * 2.8);
+
+      ctx.save();
+      // Pandal threshold arch outline
+      ctx.strokeStyle = gateIsOpen ? theme.secondaryAccent : theme.accent;
+      ctx.lineWidth = gateIsOpen ? 1.8 : 2;
+      ctx.fillStyle = gateIsOpen
+        ? 'rgba(240, 199, 110, 0.12)'
+        : 'rgba(130, 32, 42, 0.36)';
+      ctx.beginPath();
+      ctx.roundRect(gx, gy, size, size, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Resonant dhak beat ring expanding lightly when gate opens
+      if (gateIsOpen && beatPulse > 0.05) {
+        ctx.strokeStyle = theme.secondaryAccent;
+        ctx.globalAlpha = beatPulse * 0.55;
+        ctx.lineWidth = 2;
+        const expand = (1 - beatPulse) * 8;
+        ctx.beginPath();
+        ctx.roundRect(
+          gx - expand,
+          gy - expand,
+          size + expand * 2,
+          size + expand * 2,
+          10,
+        );
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      if (gateIsOpen) {
+        // Twin pandal doors parted open on the sides
+        const leafW = Math.max(4, size * 0.16);
+        ctx.fillStyle = theme.secondaryAccent;
+        ctx.fillRect(gx + 3, gy + 5, leafW, size - 10);
+        ctx.fillRect(gx + size - 3 - leafW, gy + 5, leafW, size - 10);
+      } else {
+        // Closed crimson & brass lattice bars blocking the beam
+        const barCount = 3;
+        ctx.strokeStyle = theme.secondaryAccent;
+        ctx.lineWidth = 2.6;
+        for (let b = 1; b <= barCount; b += 1) {
+          const bx = gx + (size / (barCount + 1)) * b;
+          ctx.beginPath();
+          ctx.moveTo(bx, gy + 4);
+          ctx.lineTo(bx, gy + size - 4);
+          ctx.stroke();
+        }
+        // Horizontal brass cross-bar
+        ctx.strokeStyle = theme.accent;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(gx + 5, cy);
+        ctx.lineTo(gx + size - 5, cy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (tile.kind === 'wall') {
       const inset = 4;
       const size = tileSize - inset * 2;
       const wx = originX + tile.col * tileSize + inset;
@@ -407,10 +478,14 @@ function drawBoard(
       ctx.save();
       ctx.translate(cx, cy);
 
-      if (theme.id === 'diwali') {
-        // Clay diya target bowl
+      if (theme.id === 'diwali' || theme.id === 'durga-puja') {
+        // Traditional clay diya / brass pradeep lamp bowl
         const r = tileSize * 0.28;
-        ctx.fillStyle = isLit ? '#D97736' : theme.receiverColor;
+        ctx.fillStyle = isLit
+          ? theme.id === 'durga-puja'
+            ? '#D4A14B'
+            : '#D97736'
+          : theme.receiverColor;
         ctx.strokeStyle = isLit ? theme.beamCore : theme.surfaceBorderStrong;
         ctx.lineWidth = isLit ? 2 : 1.6;
         ctx.beginPath();
@@ -421,7 +496,7 @@ function drawBoard(
         ctx.fill();
         ctx.stroke();
 
-        // Diya rim lip
+        // Lamp rim lip
         ctx.fillStyle = isLit ? '#F8D486' : 'rgba(245, 185, 86, 0.35)';
         ctx.beginPath();
         ctx.ellipse(0, 2, r, r * 0.22, 0, 0, Math.PI * 2);
@@ -729,6 +804,181 @@ function drawDiwaliTown(
   ctx.restore();
 }
 
+function drawDurgaPujaPandal(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  illumination: number,
+  time: number,
+  beatPhase: number,
+  hasGates: boolean,
+  reducedMotion: boolean,
+  showBoard: boolean,
+): void {
+  const glow = Math.max(0, Math.min(1, illumination));
+  const beatRipple = hasGates ? Math.max(0, 1 - beatPhase * 2.4) : 0;
+
+  ctx.save();
+
+  // Warm vermilion-and-gold horizon glow rising gently behind the pandal
+  const skyWash = ctx.createLinearGradient(0, height * 0.16, 0, height);
+  skyWash.addColorStop(0, 'rgba(180, 48, 56, 0)');
+  skyWash.addColorStop(0.55, `rgba(185, 58, 62, ${(0.08 + glow * 0.18).toFixed(3)})`);
+  skyWash.addColorStop(0.84, `rgba(240, 185, 92, ${(0.12 + glow * 0.28).toFixed(3)})`);
+  skyWash.addColorStop(1, `rgba(255, 226, 168, ${(0.14 + glow * 0.32).toFixed(3)})`);
+  ctx.fillStyle = skyWash;
+  ctx.fillRect(0, height * 0.16, width, height * 0.84);
+
+  // Subtle upper pandal mandap scalloped canopy positioned safely below HUD text
+  const canopyY = showBoard ? 118 : Math.min(92, height * 0.11);
+  const scallopCount = Math.max(5, Math.floor(width / 64));
+  const scallopW = width / scallopCount;
+  ctx.strokeStyle = `rgba(240, 199, 110, ${(0.18 + glow * 0.26 + beatRipple * 0.14).toFixed(3)})`;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let i = 0; i < scallopCount; i += 1) {
+    const sx = i * scallopW;
+    ctx.moveTo(sx, canopyY);
+    ctx.quadraticCurveTo(sx + scallopW * 0.5, canopyY + 13, sx + scallopW, canopyY);
+  }
+  ctx.stroke();
+
+  // Hanging brass pradeep lights at scallop crests
+  for (let i = 1; i < scallopCount; i += 1) {
+    const tx = i * scallopW;
+    const ty = canopyY + 8;
+    const flicker = reducedMotion ? 1 : 0.88 + Math.sin(time * 3.8 + i * 1.1) * 0.12;
+    ctx.strokeStyle = `rgba(240, 199, 110, ${(0.18 + glow * 0.18).toFixed(3)})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(tx, canopyY);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(255, 224, 148, ${((0.22 + glow * 0.55 + beatRipple * 0.16) * flicker).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(tx, ty + 1.5, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Symmetrical lower pandal arched colonnade silhouette
+  const archUnit = Math.max(68, Math.min(104, width / 5));
+  const archCount = Math.ceil(width / archUnit);
+  const archStartX = -((archCount * archUnit - width) / 2);
+  const archBaseH = Math.min(118, Math.max(84, height * 0.13));
+
+  ctx.fillStyle = '#180B11';
+  ctx.beginPath();
+  ctx.moveTo(0, height);
+  ctx.lineTo(0, height - archBaseH * 0.72);
+  for (let i = 0; i < archCount; i += 1) {
+    const ax = archStartX + i * archUnit;
+    ctx.lineTo(ax + archUnit * 0.12, height - archBaseH * 0.72);
+    ctx.quadraticCurveTo(
+      ax + archUnit * 0.5,
+      height - archBaseH * 1.24,
+      ax + archUnit * 0.88,
+      height - archBaseH * 0.72,
+    );
+    ctx.lineTo(ax + archUnit, height - archBaseH * 0.72);
+  }
+  ctx.lineTo(width, height);
+  ctx.closePath();
+  ctx.fill();
+
+  // Gold & alta arch trim pulsing softly on dhak drum beats
+  ctx.strokeStyle = `rgba(240, 199, 110, ${(0.16 + glow * 0.36 + beatRipple * 0.28).toFixed(3)})`;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for (let i = 0; i < archCount; i += 1) {
+    const ax = archStartX + i * archUnit;
+    ctx.moveTo(ax + archUnit * 0.12, height - archBaseH * 0.72);
+    ctx.quadraticCurveTo(
+      ax + archUnit * 0.5,
+      height - archBaseH * 1.24,
+      ax + archUnit * 0.88,
+      height - archBaseH * 0.72,
+    );
+  }
+  ctx.stroke();
+
+  // Hanging marigold/brass lamps nestled inside each arch
+  for (let i = 0; i < archCount; i += 1) {
+    const lx = archStartX + (i + 0.5) * archUnit;
+    const ly = height - archBaseH * 0.8;
+    const flicker = reducedMotion ? 1 : 0.9 + Math.sin(time * 4 + i * 1.3) * 0.1;
+    ctx.fillStyle = `rgba(255, 214, 130, ${((0.2 + glow * 0.72 + beatRipple * 0.15) * flicker).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3.0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Calm dark scrim along the bottom edge so HUD buttons stay crisp
+  const bottomScrim = ctx.createLinearGradient(0, height - 76, 0, height);
+  bottomScrim.addColorStop(0, 'rgba(18, 9, 14, 0)');
+  bottomScrim.addColorStop(1, 'rgba(18, 9, 14, 0.92)');
+  ctx.fillStyle = bottomScrim;
+  ctx.fillRect(0, height - 76, width, 76);
+
+  ctx.restore();
+}
+
+/**
+ * Reverent Sandhi Puja finale: lights exactly 108 pradeep lamps across
+ * three concentric alpona rings (24 + 36 + 48 = 108) around the pandal center.
+ */
+function drawSandhiPuja108Lamps(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  progress: number,
+  time: number,
+): void {
+  const litCount = Math.round(Math.max(0, Math.min(1, progress)) * 108);
+  if (litCount <= 0) return;
+
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  const maxR = Math.min(width, height) * 0.48;
+  const rings: Array<{ count: number; radius: number }> = [
+    { count: 24, radius: maxR * 0.62 },
+    { count: 36, radius: maxR * 0.8 },
+    { count: 48, radius: maxR * 0.98 },
+  ];
+
+  ctx.save();
+  let lampIdx = 0;
+  for (const ring of rings) {
+    ctx.strokeStyle = 'rgba(240, 199, 110, 0.24)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ring.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < ring.count; i += 1) {
+      if (lampIdx >= litCount) {
+        ctx.restore();
+        return;
+      }
+      const angle = (i / ring.count) * Math.PI * 2 - Math.PI / 2;
+      const lx = cx + Math.cos(angle) * ring.radius;
+      const ly = cy + Math.sin(angle) * ring.radius;
+      const flicker = 0.88 + Math.sin(time * 6.5 + lampIdx * 0.7) * 0.12;
+
+      ctx.fillStyle = `rgba(255, 195, 86, ${(0.45 * flicker).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 6 * flicker, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFF9E2';
+      ctx.beginPath();
+      ctx.arc(lx, ly, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      lampIdx += 1;
+    }
+  }
+  ctx.restore();
+}
+
 export function renderFrame(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -751,16 +1001,41 @@ export function renderFrame(
     ctx.fillRect(0, 0, width, height);
   }
 
-  // Brightening Diwali town skyline behind the board & menu screens
+  // World-specific atmospheric backdrop
   if (theme.id === 'diwali') {
     const townGlow = showBoard ? illumination : 0.45;
     drawDiwaliTown(ctx, width, height, townGlow, reducedMotion ? 0 : time, reducedMotion);
+  } else if (theme.id === 'durga-puja') {
+    const pandalGlow = showBoard ? illumination : 0.42;
+    const hasGates = Boolean(board?.tiles.some((t) => t.kind === 'gate'));
+    drawDurgaPujaPandal(
+      ctx,
+      width,
+      height,
+      pandalGlow,
+      reducedMotion ? 0 : time,
+      board?.beatPhase ?? 0,
+      hasGates,
+      reducedMotion,
+      showBoard,
+    );
   }
 
   // Ambient rotating geometric motif
   const motifRadius = Math.min(width, height) * (showBoard ? 0.44 : 0.36);
   const motifTime = reducedMotion ? 0 : time;
   drawWorldMotif(ctx, width * 0.5, showBoard ? height * 0.5 : height * 0.42, motifRadius, theme, motifTime);
+
+  // Sandhi Puja 108-lamp concentric chain lighting finale
+  if (showBoard && board?.isSandhiFinale && board.completed) {
+    drawSandhiPuja108Lamps(
+      ctx,
+      width,
+      height,
+      board.sandhiProgress ?? 1,
+      motifTime,
+    );
+  }
 
   // Ambient particles (pooled)
   for (let i = 0; i < particles.length; i += 1) {

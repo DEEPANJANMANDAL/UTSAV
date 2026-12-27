@@ -14,7 +14,7 @@ export const WORLDS: Record<WorldId, WorldInfo> = {
     name: 'Durga Puja',
     subtitle: 'Sharad Radiance',
     tagline: 'Trace golden light through vermilion and alpona rings.',
-    totalLevels: 3,
+    totalLevels: 8,
   },
   christmas: {
     id: 'christmas',

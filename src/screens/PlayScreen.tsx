@@ -16,6 +16,10 @@ interface PlayScreenProps {
   elapsedSeconds: number;
   litTargets: number;
   totalTargets: number;
+  hasGates?: boolean;
+  gateOpen?: boolean;
+  beatPhase?: number;
+  sandhiLitCount?: number;
   canUndo: boolean;
   hintActive: boolean;
   hintAvailable: boolean;
@@ -43,6 +47,10 @@ export function PlayScreen({
   elapsedSeconds,
   litTargets,
   totalTargets,
+  hasGates = false,
+  gateOpen = true,
+  beatPhase = 0,
+  sandhiLitCount = 0,
   canUndo,
   hintActive,
   hintAvailable,
@@ -107,9 +115,97 @@ export function PlayScreen({
           <span aria-hidden="true" style={{ color: theme.textMuted }}>
             ·
           </span>
-          <span style={{ color: theme.accent }}>
+          <span
+            style={{
+              color:
+                theme.id === 'durga-puja'
+                  ? theme.secondaryAccent
+                  : theme.accent,
+            }}
+          >
             {litTargets}/{totalTargets} Lit
           </span>
+          {hasGates ? (
+            <>
+              <span aria-hidden="true" style={{ color: theme.textMuted }}>
+                ·
+              </span>
+              <span
+                data-testid="dhak-indicator"
+                data-gate-open={gateOpen ? 'true' : 'false'}
+                className="inline-flex items-center gap-1.5 font-semibold"
+                style={{
+                  color: gateOpen
+                    ? theme.id === 'durga-puja'
+                      ? theme.secondaryAccent
+                      : theme.accent
+                    : theme.textSecondary,
+                }}
+              >
+                <svg
+                  width="16"
+                  height="12"
+                  viewBox="0 0 16 12"
+                  fill="none"
+                  aria-hidden="true"
+                  className="transition-transform duration-150"
+                  style={{
+                    transform:
+                      gateOpen && beatPhase < 0.22 ? 'scale(1.18)' : 'scale(1)',
+                  }}
+                >
+                  <rect
+                    x="3"
+                    y="2.5"
+                    width="10"
+                    height="7"
+                    rx="2.5"
+                    fill={gateOpen ? theme.accent : 'none'}
+                    fillOpacity={gateOpen ? 0.25 : 0}
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                  />
+                  <line
+                    x1="5.6"
+                    y1="2.8"
+                    x2="7.2"
+                    y2="9.2"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                  />
+                  <line
+                    x1="10.4"
+                    y1="2.8"
+                    x2="8.8"
+                    y2="9.2"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                  />
+                  <line
+                    x1="1.2"
+                    y1="4"
+                    x2="1.2"
+                    y2="8"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                    opacity={gateOpen ? 1 : 0.35}
+                  />
+                  <line
+                    x1="14.8"
+                    y1="4"
+                    x2="14.8"
+                    y2="8"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                    opacity={gateOpen ? 1 : 0.35}
+                  />
+                </svg>
+                <span>{gateOpen ? 'Dhak Open' : 'Dhak Closed'}</span>
+              </span>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -276,10 +372,12 @@ export function PlayScreen({
                 className="font-display text-2xl font-semibold tracking-wider"
                 style={{ color: theme.textPrimary }}
               >
-                Lamp Lit
+                {level.isSandhiFinale ? 'Sandhi Puja' : 'Lamp Lit'}
               </h2>
               <p className="mt-1 text-xs" style={{ color: theme.accent }}>
-                {world.name} · {level.title}
+                {level.isSandhiFinale
+                  ? `${sandhiLitCount}/108 lamps lit`
+                  : `${world.name} · ${level.title}`}
               </p>
             </div>
 

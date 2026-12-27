@@ -3,6 +3,7 @@ import type {
   Direction,
   MirrorOrientation,
   TileConfig,
+  TraceOptions,
   TraceResult,
 } from './types';
 
@@ -56,7 +57,9 @@ export function traceLightPath(
   rows: number,
   tiles: readonly TileConfig[],
   maxSteps = 128,
+  options: TraceOptions = {},
 ): TraceResult {
+  const gateOpen = options.gateOpen ?? true;
   const tileMap = new Map<string, TileConfig>();
   const receiverKeys = new Set<string>();
   const emitters: TileConfig[] = [];
@@ -74,6 +77,7 @@ export function traceLightPath(
   const segments: BeamSegment[] = [];
   const litReceivers = new Set<string>();
   let loopDetected = false;
+  let blockedByGate = false;
 
   for (const emitter of emitters) {
     let dir: Direction = emitter.direction ?? 'right';
@@ -116,6 +120,17 @@ export function traceLightPath(
         break;
       }
 
+      // Dhak gates block the beam while closed and let it pass when open on the beat
+      if (nextTile?.kind === 'gate' && !gateOpen) {
+        blockedByGate = true;
+        segments.push({
+          from: { col, row },
+          to: { col: col + dc * 0.58, row: row + dr * 0.58 },
+          hitGate: true,
+        });
+        break;
+      }
+
       segments.push({
         from: { col, row },
         to: { col: nextCol, row: nextRow },
@@ -147,5 +162,6 @@ export function traceLightPath(
     allReceiversLit:
       receiverKeys.size > 0 && litReceivers.size === receiverKeys.size,
     loopDetected,
+    blockedByGate,
   };
 }

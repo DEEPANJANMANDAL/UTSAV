@@ -6,7 +6,7 @@ export type BodyGameState = 'title' | 'playing' | 'paused' | 'gameover';
 
 export type Direction = 'up' | 'right' | 'down' | 'left';
 
-export type TileKind = 'empty' | 'emitter' | 'receiver' | 'mirror' | 'wall';
+export type TileKind = 'empty' | 'emitter' | 'receiver' | 'mirror' | 'wall' | 'gate';
 
 export type MirrorOrientation = '/' | '\\';
 
@@ -34,6 +34,7 @@ export interface LevelDefinition {
   rows: number;
   parMoves: number;
   solution?: Record<string, MirrorOrientation>;
+  isSandhiFinale?: boolean;
   unlockedByDefault: boolean;
   tiles: TileConfig[];
 }
@@ -61,6 +62,11 @@ export interface BeamSegment {
   to: GridCoord;
   exitsBoard?: boolean;
   hitWall?: boolean;
+  hitGate?: boolean;
+}
+
+export interface TraceOptions {
+  gateOpen?: boolean;
 }
 
 export interface TraceResult {
@@ -69,4 +75,5 @@ export interface TraceResult {
   totalReceivers: number;
   allReceiversLit: boolean;
   loopDetected: boolean;
+  blockedByGate: boolean;
 }

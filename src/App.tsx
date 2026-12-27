@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audioManager } from './audio/audioManager';
 import { GameCanvas } from './components/GameCanvas';
 import type { CanvasBoardState } from './engine/canvasRenderer';
+import {
+  getDhakBeatState,
+  levelHasGates,
+} from './engine/dhakBeat';
 import { toggleMirrorOrientation, traceLightPath } from './engine/lightPath';
 import { getBackScreen, getBodyGameState } from './engine/navigation';
 import { calculateStarRating, findHintTile } from './engine/scoring';
@@ -81,15 +85,28 @@ export default function App() {
   const [hintCoord, setHintCoord] = useState<GridCoord | null>(null);
   const [levelComplete, setLevelComplete] = useState(false);
   const [earnedStars, setEarnedStars] = useState(0);
+  const [beatTimeSeconds, setBeatTimeSeconds] = useState(0);
+  const [sandhiProgress, setSandhiProgress] = useState(0);
 
   const completionHandledRef = useRef(false);
+  const lastBeatIndexRef = useRef(0);
 
   const theme = useMemo(() => getWorldTheme(worldId), [worldId]);
   const cssVars = useMemo(() => getWorldCssVars(theme), [theme]);
 
+  const hasGates = useMemo(() => levelHasGates(activeLevel), [activeLevel]);
+  const beatState = useMemo(
+    () => getDhakBeatState(beatTimeSeconds),
+    [beatTimeSeconds],
+  );
+  const effectiveGateOpen = hasGates ? beatState.gateOpen : true;
+
   const trace = useMemo(
-    () => traceLightPath(activeLevel.cols, activeLevel.rows, boardTiles),
-    [activeLevel.cols, activeLevel.rows, boardTiles],
+    () =>
+      traceLightPath(activeLevel.cols, activeLevel.rows, boardTiles, 128, {
+        gateOpen: effectiveGateOpen,
+      }),
+    [activeLevel.cols, activeLevel.rows, boardTiles, effectiveGateOpen],
   );
 
   const hintAvailable = useMemo(
@@ -106,15 +123,24 @@ export default function App() {
       trace,
       completed: levelComplete,
       hintCoord,
+      gateOpen: effectiveGateOpen,
+      beatPhase: hasGates ? beatState.phase : 0,
+      isSandhiFinale: Boolean(activeLevel.isSandhiFinale),
+      sandhiProgress,
     };
   }, [
     screen,
     activeLevel.cols,
     activeLevel.rows,
+    activeLevel.isSandhiFinale,
     boardTiles,
     trace,
     levelComplete,
     hintCoord,
+    effectiveGateOpen,
+    hasGates,
+    beatState.phase,
+    sandhiProgress,
   ]);
 
   // Sync audio mute state
@@ -155,14 +181,63 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [screen, paused, levelComplete]);
 
+  // Dhak drum beat clock: ticks smoothly while playing gated levels
+  useEffect(() => {
+    if (screen !== 'play' || paused || levelComplete || !hasGates) {
+      return;
+    }
+    let lastTs = performance.now();
+    const id = window.setInterval(() => {
+      const now = performance.now();
+      const dt = Math.min(Math.max((now - lastTs) / 1000, 0), 0.25);
+      lastTs = now;
+      setBeatTimeSeconds((prev) => {
+        const next = prev + dt;
+        const nextBeat = getDhakBeatState(next);
+        if (nextBeat.beatIndex > lastBeatIndexRef.current) {
+          lastBeatIndexRef.current = nextBeat.beatIndex;
+          audioManager.playDhakBeat();
+        }
+        return next;
+      });
+    }, 90);
+    return () => window.clearInterval(id);
+  }, [screen, paused, levelComplete, hasGates]);
+
+  // Sandhi Puja 108-lamp chain animation on finale completion
+  useEffect(() => {
+    if (!activeLevel.isSandhiFinale || !levelComplete) {
+      return;
+    }
+    if (progress.reducedMotion) {
+      setSandhiProgress(1);
+      return;
+    }
+    let rafId = 0;
+    const startTs = performance.now();
+    const durationMs = 2600;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTs) / durationMs);
+      setSandhiProgress(t);
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(step);
+      }
+    };
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeLevel.isSandhiFinale, levelComplete, progress.reducedMotion]);
+
   const loadLevel = useCallback((level: LevelDefinition) => {
     completionHandledRef.current = false;
+    lastBeatIndexRef.current = 0;
     setWorldId(level.worldId);
     setActiveLevel(level);
     setBoardTiles(cloneTiles(level.tiles));
     setHistory([]);
     setMoves(0);
     setElapsedSeconds(0);
+    setBeatTimeSeconds(0);
+    setSandhiProgress(0);
     setHintCoord(null);
     setLevelComplete(false);
     setEarnedStars(0);
@@ -214,10 +289,13 @@ export default function App() {
   const handleRestartLevel = useCallback(() => {
     audioManager.playTap();
     completionHandledRef.current = false;
+    lastBeatIndexRef.current = 0;
     setBoardTiles(cloneTiles(activeLevel.tiles));
     setHistory([]);
     setMoves(0);
     setElapsedSeconds(0);
+    setBeatTimeSeconds(0);
+    setSandhiProgress(0);
     setHintCoord(null);
     setLevelComplete(false);
     setEarnedStars(0);
@@ -485,6 +563,10 @@ export default function App() {
           elapsedSeconds={elapsedSeconds}
           litTargets={trace.litReceivers.length}
           totalTargets={trace.totalReceivers}
+          hasGates={hasGates}
+          gateOpen={effectiveGateOpen}
+          beatPhase={hasGates ? beatState.phase : 0}
+          sandhiLitCount={Math.round(sandhiProgress * 108)}
           canUndo={history.length > 0}
           hintActive={hintCoord !== null}
           hintAvailable={hintAvailable}
