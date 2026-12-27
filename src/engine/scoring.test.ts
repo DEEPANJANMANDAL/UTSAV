@@ -50,3 +50,52 @@ test('every level solution lights all targets and hint points to an unaligned mi
     );
   }
 });
+
+test('all 8 Diwali levels rise in difficulty and solve in exactly parMoves with no loops', () => {
+  const diwali = LEVELS.filter((l) => l.worldId === 'diwali').sort(
+    (a, b) => a.number - b.number,
+  );
+  assert.equal(diwali.length, 8);
+
+  let prevPar = 0;
+  for (let i = 0; i < diwali.length; i += 1) {
+    const level = diwali[i];
+    assert.equal(level.id, `diwali-${i + 1}`);
+    assert.equal(level.number, i + 1);
+    assert.ok(
+      level.parMoves >= prevPar,
+      `${level.id} parMoves (${level.parMoves}) should be >= ${prevPar}`,
+    );
+    prevPar = level.parMoves;
+
+    const initialTrace = traceLightPath(level.cols, level.rows, level.tiles);
+    assert.equal(
+      initialTrace.allReceiversLit,
+      false,
+      `${level.id} should start unsolved`,
+    );
+
+    let flips = 0;
+    const solvedTiles = level.tiles.map((tile) => {
+      if (tile.kind === 'mirror') {
+        const target = level.solution?.[`${tile.col},${tile.row}`];
+        assert.ok(target, `${level.id} mirror at ${tile.col},${tile.row} needs solution`);
+        if (tile.orientation !== target) {
+          flips += 1;
+        }
+        return { ...tile, orientation: target };
+      }
+      return tile;
+    });
+
+    assert.equal(
+      flips,
+      level.parMoves,
+      `${level.id} should require exactly parMoves (${level.parMoves}) flips, got ${flips}`,
+    );
+
+    const solvedTrace = traceLightPath(level.cols, level.rows, solvedTiles);
+    assert.equal(solvedTrace.allReceiversLit, true, `${level.id} not solved`);
+    assert.equal(solvedTrace.loopDetected, false, `${level.id} looped`);
+  }
+});

@@ -394,37 +394,84 @@ function drawBoard(
     } else if (tile.kind === 'receiver') {
       const isLit = litSet.has(tileKey(tile.col, tile.row));
       if (isLit) {
-        const halo = ctx.createRadialGradient(cx, cy, 2, cx, cy, tileSize * 0.62);
+        const halo = ctx.createRadialGradient(cx, cy, 2, cx, cy, tileSize * 0.65);
         halo.addColorStop(0, theme.beamCore);
         halo.addColorStop(0.45, theme.receiverLitColor);
         halo.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = halo;
         ctx.beginPath();
-        ctx.arc(cx, cy, tileSize * 0.62, 0, Math.PI * 2);
+        ctx.arc(cx, cy, tileSize * 0.65, 0, Math.PI * 2);
         ctx.fill();
       }
 
       ctx.save();
       ctx.translate(cx, cy);
-      // Outer diamond receptacle
-      ctx.strokeStyle = isLit ? theme.beamCore : theme.surfaceBorderStrong;
-      ctx.fillStyle = isLit ? theme.receiverLitColor : theme.receiverColor;
-      ctx.lineWidth = isLit ? 2.4 : 1.8;
-      const rad = tileSize * 0.26;
-      ctx.beginPath();
-      ctx.moveTo(0, -rad);
-      ctx.lineTo(rad, 0);
-      ctx.lineTo(0, rad);
-      ctx.lineTo(-rad, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
 
-      // Inner flame/core indicator
-      ctx.fillStyle = isLit ? '#FFFFFF' : theme.bgDeep;
-      ctx.beginPath();
-      ctx.arc(0, 0, tileSize * 0.09, 0, Math.PI * 2);
-      ctx.fill();
+      if (theme.id === 'diwali') {
+        // Clay diya target bowl
+        const r = tileSize * 0.28;
+        ctx.fillStyle = isLit ? '#D97736' : theme.receiverColor;
+        ctx.strokeStyle = isLit ? theme.beamCore : theme.surfaceBorderStrong;
+        ctx.lineWidth = isLit ? 2 : 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-r, 2);
+        ctx.quadraticCurveTo(-r * 0.72, r * 0.92, 0, r * 0.92);
+        ctx.quadraticCurveTo(r * 0.72, r * 0.92, r, 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Diya rim lip
+        ctx.fillStyle = isLit ? '#F8D486' : 'rgba(245, 185, 86, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, r, r * 0.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (isLit) {
+          const flameFlicker = 0.92 + Math.sin(time * 8 + tile.col) * 0.08;
+          ctx.fillStyle = '#FFB347';
+          ctx.beginPath();
+          ctx.moveTo(0, -r * 1.08 * flameFlicker);
+          ctx.quadraticCurveTo(r * 0.42, -r * 0.22, 0, 0);
+          ctx.quadraticCurveTo(-r * 0.42, -r * 0.22, 0, -r * 1.08 * flameFlicker);
+          ctx.fill();
+
+          ctx.fillStyle = '#FFFDF0';
+          ctx.beginPath();
+          ctx.moveTo(0, -r * 0.65 * flameFlicker);
+          ctx.quadraticCurveTo(r * 0.22, -r * 0.16, 0, -1);
+          ctx.quadraticCurveTo(-r * 0.22, -r * 0.16, 0, -r * 0.65 * flameFlicker);
+          ctx.fill();
+        } else {
+          // Small unlit wick cue
+          ctx.strokeStyle = theme.textMuted;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, 1);
+          ctx.lineTo(0, -r * 0.32);
+          ctx.stroke();
+        }
+      } else {
+        // Outer diamond receptacle for other worlds
+        ctx.strokeStyle = isLit ? theme.beamCore : theme.surfaceBorderStrong;
+        ctx.fillStyle = isLit ? theme.receiverLitColor : theme.receiverColor;
+        ctx.lineWidth = isLit ? 2.4 : 1.8;
+        const rad = tileSize * 0.26;
+        ctx.beginPath();
+        ctx.moveTo(0, -rad);
+        ctx.lineTo(rad, 0);
+        ctx.lineTo(0, rad);
+        ctx.lineTo(-rad, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner flame/core indicator
+        ctx.fillStyle = isLit ? '#FFFFFF' : theme.bgDeep;
+        ctx.beginPath();
+        ctx.arc(0, 0, tileSize * 0.09, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     } else if (tile.kind === 'mirror') {
       // Interactive tile subtle selection cushion
@@ -552,6 +599,136 @@ export function buildBackdropCache(
   };
 }
 
+function drawDiwaliTown(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  illumination: number,
+  time: number,
+  reducedMotion: boolean,
+): void {
+  const glow = Math.max(0, Math.min(1, illumination));
+  const baseHeight = Math.min(180, Math.max(110, height * 0.2));
+  const horizonY = height;
+
+  ctx.save();
+
+  // Smooth atmospheric sky glow rising from the town as diyas light up
+  if (glow > 0.01) {
+    const skyWash = ctx.createLinearGradient(0, height * 0.25, 0, height);
+    skyWash.addColorStop(0, 'rgba(245, 158, 11, 0)');
+    skyWash.addColorStop(0.55, `rgba(245, 158, 11, ${(glow * 0.16).toFixed(3)})`);
+    skyWash.addColorStop(0.82, `rgba(255, 186, 73, ${(glow * 0.34).toFixed(3)})`);
+    skyWash.addColorStop(1, `rgba(253, 224, 136, ${(glow * 0.42).toFixed(3)})`);
+    ctx.fillStyle = skyWash;
+    ctx.fillRect(0, height * 0.25, width, height * 0.75);
+  }
+  ctx.globalAlpha = 1;
+
+  // Deterministic festive town silhouette repeating cleanly across mobile & desktop
+  const unitW = Math.max(220, Math.min(340, width * 0.8));
+  const copies = Math.ceil(width / unitW) + 1;
+  const startX = -((copies * unitW - width) / 2);
+
+  for (let c = 0; c < copies; c += 1) {
+    const ox = startX + c * unitW;
+    const s = unitW / 320;
+
+    // Back row faint silhouettes
+    ctx.fillStyle = glow > 0.5 ? '#261515' : '#180E12';
+    ctx.beginPath();
+    ctx.moveTo(ox, horizonY);
+    ctx.lineTo(ox, horizonY - 62 * s);
+    ctx.lineTo(ox + 42 * s, horizonY - 62 * s);
+    ctx.lineTo(ox + 42 * s, horizonY - 92 * s);
+    // Temple shikhara dome
+    ctx.quadraticCurveTo(ox + 62 * s, horizonY - 126 * s, ox + 78 * s, horizonY - 92 * s);
+    ctx.lineTo(ox + 78 * s, horizonY - 56 * s);
+    ctx.lineTo(ox + 132 * s, horizonY - 56 * s);
+    ctx.lineTo(ox + 132 * s, horizonY - 84 * s);
+    ctx.lineTo(ox + 178 * s, horizonY - 84 * s);
+    // Rounded haveli dome
+    ctx.arc(ox + 206 * s, horizonY - 76 * s, 26 * s, Math.PI, 0, false);
+    ctx.lineTo(ox + 232 * s, horizonY - 52 * s);
+    ctx.lineTo(ox + 286 * s, horizonY - 52 * s);
+    ctx.lineTo(ox + 286 * s, horizonY - 78 * s);
+    ctx.lineTo(ox + 320 * s, horizonY - 78 * s);
+    ctx.lineTo(ox + 320 * s, horizonY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Foreground rooftops
+    ctx.fillStyle = '#110A0D';
+    ctx.fillRect(ox + 10 * s, horizonY - 46 * s, 68 * s, 46 * s);
+    ctx.fillRect(ox + 92 * s, horizonY - 38 * s, 88 * s, 38 * s);
+    ctx.fillRect(ox + 196 * s, horizonY - 52 * s, 72 * s, 52 * s);
+    ctx.fillRect(ox + 276 * s, horizonY - 40 * s, 44 * s, 40 * s);
+
+    // Subtle roofline trim brightening as diyas glow
+    ctx.fillStyle = `rgba(245, 185, 86, ${(0.08 + glow * 0.42).toFixed(3)})`;
+    ctx.fillRect(ox + 10 * s, horizonY - 46 * s, 68 * s, 2);
+    ctx.fillRect(ox + 92 * s, horizonY - 38 * s, 88 * s, 2);
+    ctx.fillRect(ox + 196 * s, horizonY - 52 * s, 72 * s, 2);
+    ctx.fillRect(ox + 276 * s, horizonY - 40 * s, 44 * s, 2);
+
+    // Lit arched windows across houses (kept above bottom footer copy)
+    const windowCoords: Array<[number, number]> = [
+      [22, 36],
+      [44, 36],
+      [62, 36],
+      [54, 76],
+      [108, 30],
+      [130, 30],
+      [154, 30],
+      [148, 68],
+      [164, 68],
+      [212, 40],
+      [234, 40],
+      [252, 40],
+      [204, 74],
+      [292, 32],
+    ];
+
+    for (let i = 0; i < windowCoords.length; i += 1) {
+      const [wx, wy] = windowCoords[i];
+      const twinkle = reducedMotion ? 1 : 0.88 + Math.sin(time * 3 + i * 1.7) * 0.12;
+      const winAlpha = (0.06 + glow * 0.88) * twinkle;
+      ctx.fillStyle =
+        glow > 0.35
+          ? `rgba(255, 220, 128, ${winAlpha.toFixed(3)})`
+          : `rgba(245, 166, 35, ${winAlpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.roundRect(
+        ox + wx * s,
+        horizonY - wy * s,
+        7 * s,
+        10 * s,
+        [4 * s, 4 * s, 1, 1],
+      );
+      ctx.fill();
+    }
+
+    // String of rooftop diya fairy lights glowing along the skyline
+    const garlandAlpha = 0.08 + glow * 0.86;
+    ctx.fillStyle = `rgba(255, 232, 163, ${garlandAlpha.toFixed(3)})`;
+    for (let lx = 14; lx <= 308; lx += 16) {
+      const sag = Math.sin((lx / 320) * Math.PI * 3) * 4 * s;
+      ctx.beginPath();
+      ctx.arc(ox + lx * s, horizonY - 56 * s + sag, 1.8 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Soft dark scrim at the bottom edge so footer text and HUD dock stay crisp
+  const bottomScrim = ctx.createLinearGradient(0, height - 46, 0, height);
+  bottomScrim.addColorStop(0, 'rgba(12, 7, 10, 0)');
+  bottomScrim.addColorStop(1, 'rgba(12, 7, 10, 0.88)');
+  ctx.fillStyle = bottomScrim;
+  ctx.fillRect(0, height - 46, width, 46);
+
+  ctx.restore();
+}
+
 export function renderFrame(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -563,6 +740,7 @@ export function renderFrame(
   board: CanvasBoardState | null,
   reducedMotion: boolean,
   backdropCache?: BackdropCache | null,
+  illumination = 0,
 ): BoardLayout | null {
   ctx.save();
 
@@ -571,6 +749,12 @@ export function renderFrame(
   } else {
     ctx.fillStyle = theme.bgDeep;
     ctx.fillRect(0, 0, width, height);
+  }
+
+  // Brightening Diwali town skyline behind the board & menu screens
+  if (theme.id === 'diwali') {
+    const townGlow = showBoard ? illumination : 0.45;
+    drawDiwaliTown(ctx, width, height, townGlow, reducedMotion ? 0 : time, reducedMotion);
   }
 
   // Ambient rotating geometric motif

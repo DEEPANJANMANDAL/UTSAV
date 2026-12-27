@@ -47,7 +47,7 @@ export function LevelSelectScreen({
         onToggleMute={onToggleMute}
       />
 
-      <div className="safe-px safe-pb mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center overflow-y-auto py-6">
+      <div className="safe-px safe-pb mx-auto flex w-full max-w-2xl flex-1 flex-col justify-start overflow-y-auto py-5">
         <div className="mb-6 flex items-center gap-4">
           <WorldGlyph
             worldId={worldId}

@@ -88,6 +88,7 @@ export function GameCanvas({
     let rafId = 0;
     let lastTs = performance.now();
     let elapsed = 0;
+    let currentIllumination = 0;
 
     const tick = (now: number) => {
       const rawDt = (now - lastTs) / 1000;
@@ -97,6 +98,19 @@ export function GameCanvas({
 
       const current = stateRef.current;
       const { width, height } = sizeRef.current;
+
+      const targetIllumination =
+        current.showBoard && current.board && current.board.trace.totalReceivers > 0
+          ? current.board.trace.litReceivers.length /
+            current.board.trace.totalReceivers
+          : 0;
+
+      if (current.reducedMotion) {
+        currentIllumination = targetIllumination;
+      } else {
+        const lerpRate = 1 - Math.exp(-dt * 4.5);
+        currentIllumination += (targetIllumination - currentIllumination) * lerpRate;
+      }
 
       if (
         !backdropCache ||
@@ -133,6 +147,7 @@ export function GameCanvas({
         current.board,
         current.reducedMotion,
         backdropCache,
+        currentIllumination,
       );
 
       rafId = window.requestAnimationFrame(tick);

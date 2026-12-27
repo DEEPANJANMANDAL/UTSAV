@@ -7,7 +7,7 @@ export const WORLDS: Record<WorldId, WorldInfo> = {
     name: 'Diwali',
     subtitle: 'Festival of Lights',
     tagline: 'Guide warm diya beams across marigold courtyards.',
-    totalLevels: 4,
+    totalLevels: 8,
   },
   'durga-puja': {
     id: 'durga-puja',

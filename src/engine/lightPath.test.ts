@@ -117,8 +117,8 @@ test('infinite closed mirror loop terminates cleanly and sets loopDetected', () 
   assert.ok(tightLoop.segments.length <= 20);
 });
 
-test('beam lab test level requires all mirrors aligned and lights both targets', () => {
-  const level = getLevelById('test-beam-1');
+test('diwali-5 Lantern Alley requires all mirrors aligned and lights both diyas', () => {
+  const level = getLevelById('diwali-5');
   assert.ok(level);
 
   const initial = traceLightPath(level.cols, level.rows, level.tiles);
@@ -127,7 +127,7 @@ test('beam lab test level requires all mirrors aligned and lights both targets',
   assert.equal(initial.allReceiversLit, false);
   assert.equal(initial.segments.at(-1)?.hitWall, true);
 
-  // Rotate only mirror 1 at (2,1): lights 1/2 targets, not yet won
+  // Rotate only mirror 1 at (2,1): lights 1/2 diyas, not yet won
   const step1 = level.tiles.map((t) =>
     t.col === 2 && t.row === 1 && t.orientation
       ? { ...t, orientation: toggleMirrorOrientation(t.orientation) }
@@ -138,7 +138,7 @@ test('beam lab test level requires all mirrors aligned and lights both targets',
   assert.equal(trace1.allReceiversLit, false);
   assert.equal(trace1.segments.at(-1)?.hitWall, true);
 
-  // Rotate all 3 mirrors: both targets lit and win triggered
+  // Rotate all 3 mirrors: both diyas lit and win triggered
   const solved = level.tiles.map((t) =>
     t.kind === 'mirror' && t.orientation
       ? { ...t, orientation: toggleMirrorOrientation(t.orientation) }
