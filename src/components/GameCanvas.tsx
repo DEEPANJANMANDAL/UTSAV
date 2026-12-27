@@ -9,6 +9,11 @@ import {
   type BoardLayout,
   type CanvasBoardState,
 } from '../engine/canvasRenderer';
+import {
+  blendParallax,
+  clampParallax,
+  computeAmbientDrift,
+} from '../engine/parallax';
 import type { GridCoord } from '../engine/types';
 import type { WorldTheme } from '../styles/theme';
 
@@ -89,6 +94,18 @@ export function GameCanvas({
     let lastTs = performance.now();
     let elapsed = 0;
     let currentIllumination = 0;
+    const pointerParallax = { x: 0, y: 0 };
+    const currentParallax = { x: 0, y: 0 };
+    let pointerActive = 0;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const { width, height } = sizeRef.current;
+      pointerParallax.x = clampParallax((e.clientX / Math.max(1, width) - 0.5) * 2);
+      pointerParallax.y = clampParallax((e.clientY / Math.max(1, height) - 0.5) * 2);
+      pointerActive = 1;
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
 
     const tick = (now: number) => {
       const rawDt = (now - lastTs) / 1000;
@@ -136,6 +153,18 @@ export function GameCanvas({
         current.reducedMotion,
       );
 
+      pointerActive = Math.max(0, pointerActive - dt * 0.25);
+      const ambient = computeAmbientDrift(elapsed, current.reducedMotion);
+      const targetParallax = blendParallax(
+        pointerParallax,
+        ambient,
+        pointerActive,
+        current.reducedMotion,
+      );
+      const parallaxLerp = current.reducedMotion ? 1 : 1 - Math.exp(-dt * 4.2);
+      currentParallax.x += (targetParallax.x - currentParallax.x) * parallaxLerp;
+      currentParallax.y += (targetParallax.y - currentParallax.y) * parallaxLerp;
+
       layoutRef.current = renderFrame(
         ctx,
         width,
@@ -148,6 +177,7 @@ export function GameCanvas({
         current.reducedMotion,
         backdropCache,
         currentIllumination,
+        currentParallax,
       );
 
       rafId = window.requestAnimationFrame(tick);
@@ -157,6 +187,7 @@ export function GameCanvas({
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      window.removeEventListener('pointermove', handlePointerMove);
       resizeObserver.disconnect();
     };
   }, []);

@@ -42,6 +42,7 @@ interface TitleScreenProps {
   muted: boolean;
   reducedMotion: boolean;
   onSelectWorld: (worldId: WorldId) => void;
+  onPreviewWorld?: (worldId: WorldId) => void;
   onStartDaily: () => void;
   onOpenSettings: () => void;
   onOpenTutorial: () => void;
@@ -56,6 +57,7 @@ export function TitleScreen({
   muted,
   reducedMotion,
   onSelectWorld,
+  onPreviewWorld,
   onStartDaily,
   onOpenSettings,
   onOpenTutorial,
@@ -171,6 +173,7 @@ export function TitleScreen({
                   setFeaturedCharacterId(char.id);
                   setCharacterMood('idle');
                   setDialogueIndex(0);
+                  onPreviewWorld?.(char.worldId);
                 }}
                 className="relative px-2.5 py-1 text-[11px] font-semibold tracking-wide transition-colors"
                 style={{

@@ -691,6 +691,7 @@ export default function App() {
           muted={progress.muted}
           reducedMotion={progress.reducedMotion}
           onSelectWorld={handleSelectWorld}
+          onPreviewWorld={(nextWorld) => setWorldId(nextWorld)}
           onStartDaily={handleStartDaily}
           onOpenSettings={handleOpenSettings}
           onOpenTutorial={handleStartTutorial}

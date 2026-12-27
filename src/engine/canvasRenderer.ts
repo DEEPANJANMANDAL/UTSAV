@@ -1,5 +1,11 @@
 import type { WorldTheme } from '../styles/theme';
 import { tileKey } from './lightPath';
+import type { ParallaxOffset } from './parallax';
+import {
+  drawDiwaliRooftopsParallax,
+  drawKolkataPandalParallax,
+  drawSnowyVillageParallax,
+} from './parallaxScenes';
 import type {
   Direction,
   GridCoord,
@@ -905,253 +911,7 @@ export function buildBackdropCache(
   };
 }
 
-function drawDiwaliTown(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  illumination: number,
-  time: number,
-  reducedMotion: boolean,
-): void {
-  const glow = Math.max(0, Math.min(1, illumination));
-  const baseHeight = Math.min(180, Math.max(110, height * 0.2));
-  const horizonY = height;
-
-  ctx.save();
-
-  // Smooth atmospheric sky glow rising from the town as diyas light up
-  if (glow > 0.01) {
-    const skyWash = ctx.createLinearGradient(0, height * 0.25, 0, height);
-    skyWash.addColorStop(0, 'rgba(245, 158, 11, 0)');
-    skyWash.addColorStop(0.55, `rgba(245, 158, 11, ${(glow * 0.16).toFixed(3)})`);
-    skyWash.addColorStop(0.82, `rgba(255, 186, 73, ${(glow * 0.34).toFixed(3)})`);
-    skyWash.addColorStop(1, `rgba(253, 224, 136, ${(glow * 0.42).toFixed(3)})`);
-    ctx.fillStyle = skyWash;
-    ctx.fillRect(0, height * 0.25, width, height * 0.75);
-  }
-  ctx.globalAlpha = 1;
-
-  // Deterministic festive town silhouette repeating cleanly across mobile & desktop
-  const unitW = Math.max(220, Math.min(340, width * 0.8));
-  const copies = Math.ceil(width / unitW) + 1;
-  const startX = -((copies * unitW - width) / 2);
-
-  for (let c = 0; c < copies; c += 1) {
-    const ox = startX + c * unitW;
-    const s = unitW / 320;
-
-    // Back row faint silhouettes
-    ctx.fillStyle = glow > 0.5 ? '#261515' : '#180E12';
-    ctx.beginPath();
-    ctx.moveTo(ox, horizonY);
-    ctx.lineTo(ox, horizonY - 62 * s);
-    ctx.lineTo(ox + 42 * s, horizonY - 62 * s);
-    ctx.lineTo(ox + 42 * s, horizonY - 92 * s);
-    // Temple shikhara dome
-    ctx.quadraticCurveTo(ox + 62 * s, horizonY - 126 * s, ox + 78 * s, horizonY - 92 * s);
-    ctx.lineTo(ox + 78 * s, horizonY - 56 * s);
-    ctx.lineTo(ox + 132 * s, horizonY - 56 * s);
-    ctx.lineTo(ox + 132 * s, horizonY - 84 * s);
-    ctx.lineTo(ox + 178 * s, horizonY - 84 * s);
-    // Rounded haveli dome
-    ctx.arc(ox + 206 * s, horizonY - 76 * s, 26 * s, Math.PI, 0, false);
-    ctx.lineTo(ox + 232 * s, horizonY - 52 * s);
-    ctx.lineTo(ox + 286 * s, horizonY - 52 * s);
-    ctx.lineTo(ox + 286 * s, horizonY - 78 * s);
-    ctx.lineTo(ox + 320 * s, horizonY - 78 * s);
-    ctx.lineTo(ox + 320 * s, horizonY);
-    ctx.closePath();
-    ctx.fill();
-
-    // Foreground rooftops
-    ctx.fillStyle = '#110A0D';
-    ctx.fillRect(ox + 10 * s, horizonY - 46 * s, 68 * s, 46 * s);
-    ctx.fillRect(ox + 92 * s, horizonY - 38 * s, 88 * s, 38 * s);
-    ctx.fillRect(ox + 196 * s, horizonY - 52 * s, 72 * s, 52 * s);
-    ctx.fillRect(ox + 276 * s, horizonY - 40 * s, 44 * s, 40 * s);
-
-    // Subtle roofline trim brightening as diyas glow
-    ctx.fillStyle = `rgba(245, 185, 86, ${(0.08 + glow * 0.42).toFixed(3)})`;
-    ctx.fillRect(ox + 10 * s, horizonY - 46 * s, 68 * s, 2);
-    ctx.fillRect(ox + 92 * s, horizonY - 38 * s, 88 * s, 2);
-    ctx.fillRect(ox + 196 * s, horizonY - 52 * s, 72 * s, 2);
-    ctx.fillRect(ox + 276 * s, horizonY - 40 * s, 44 * s, 2);
-
-    // Lit arched windows across houses (kept above bottom footer copy)
-    const windowCoords: Array<[number, number]> = [
-      [22, 36],
-      [44, 36],
-      [62, 36],
-      [54, 76],
-      [108, 30],
-      [130, 30],
-      [154, 30],
-      [148, 68],
-      [164, 68],
-      [212, 40],
-      [234, 40],
-      [252, 40],
-      [204, 74],
-      [292, 32],
-    ];
-
-    for (let i = 0; i < windowCoords.length; i += 1) {
-      const [wx, wy] = windowCoords[i];
-      const twinkle = reducedMotion ? 1 : 0.88 + Math.sin(time * 3 + i * 1.7) * 0.12;
-      const winAlpha = (0.06 + glow * 0.88) * twinkle;
-      ctx.fillStyle =
-        glow > 0.35
-          ? `rgba(255, 220, 128, ${winAlpha.toFixed(3)})`
-          : `rgba(245, 166, 35, ${winAlpha.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.roundRect(
-        ox + wx * s,
-        horizonY - wy * s,
-        7 * s,
-        10 * s,
-        [4 * s, 4 * s, 1, 1],
-      );
-      ctx.fill();
-    }
-
-    // String of rooftop diya fairy lights glowing along the skyline
-    const garlandAlpha = 0.08 + glow * 0.86;
-    ctx.fillStyle = `rgba(255, 232, 163, ${garlandAlpha.toFixed(3)})`;
-    for (let lx = 14; lx <= 308; lx += 16) {
-      const sag = Math.sin((lx / 320) * Math.PI * 3) * 4 * s;
-      ctx.beginPath();
-      ctx.arc(ox + lx * s, horizonY - 56 * s + sag, 1.8 * s, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  // Soft dark scrim at the bottom edge so footer text and HUD dock stay crisp
-  const bottomScrim = ctx.createLinearGradient(0, height - 46, 0, height);
-  bottomScrim.addColorStop(0, 'rgba(12, 7, 10, 0)');
-  bottomScrim.addColorStop(1, 'rgba(12, 7, 10, 0.88)');
-  ctx.fillStyle = bottomScrim;
-  ctx.fillRect(0, height - 46, width, 46);
-
-  ctx.restore();
-}
-
-function drawDurgaPujaPandal(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  illumination: number,
-  time: number,
-  beatPhase: number,
-  hasGates: boolean,
-  reducedMotion: boolean,
-  showBoard: boolean,
-): void {
-  const glow = Math.max(0, Math.min(1, illumination));
-  const beatRipple = hasGates ? Math.max(0, 1 - beatPhase * 2.4) : 0;
-
-  ctx.save();
-
-  // Warm vermilion-and-gold horizon glow rising gently behind the pandal
-  const skyWash = ctx.createLinearGradient(0, height * 0.16, 0, height);
-  skyWash.addColorStop(0, 'rgba(180, 48, 56, 0)');
-  skyWash.addColorStop(0.55, `rgba(185, 58, 62, ${(0.08 + glow * 0.18).toFixed(3)})`);
-  skyWash.addColorStop(0.84, `rgba(240, 185, 92, ${(0.12 + glow * 0.28).toFixed(3)})`);
-  skyWash.addColorStop(1, `rgba(255, 226, 168, ${(0.14 + glow * 0.32).toFixed(3)})`);
-  ctx.fillStyle = skyWash;
-  ctx.fillRect(0, height * 0.16, width, height * 0.84);
-
-  // Subtle upper pandal mandap scalloped canopy positioned safely below HUD text
-  const canopyY = showBoard ? 118 : Math.min(92, height * 0.11);
-  const scallopCount = Math.max(5, Math.floor(width / 64));
-  const scallopW = width / scallopCount;
-  ctx.strokeStyle = `rgba(240, 199, 110, ${(0.18 + glow * 0.26 + beatRipple * 0.14).toFixed(3)})`;
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  for (let i = 0; i < scallopCount; i += 1) {
-    const sx = i * scallopW;
-    ctx.moveTo(sx, canopyY);
-    ctx.quadraticCurveTo(sx + scallopW * 0.5, canopyY + 13, sx + scallopW, canopyY);
-  }
-  ctx.stroke();
-
-  // Hanging brass pradeep lights at scallop crests
-  for (let i = 1; i < scallopCount; i += 1) {
-    const tx = i * scallopW;
-    const ty = canopyY + 8;
-    const flicker = reducedMotion ? 1 : 0.88 + Math.sin(time * 3.8 + i * 1.1) * 0.12;
-    ctx.strokeStyle = `rgba(240, 199, 110, ${(0.18 + glow * 0.18).toFixed(3)})`;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(tx, canopyY);
-    ctx.lineTo(tx, ty);
-    ctx.stroke();
-    ctx.fillStyle = `rgba(255, 224, 148, ${((0.22 + glow * 0.55 + beatRipple * 0.16) * flicker).toFixed(3)})`;
-    ctx.beginPath();
-    ctx.arc(tx, ty + 1.5, 2.1, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Symmetrical lower pandal arched colonnade silhouette
-  const archUnit = Math.max(68, Math.min(104, width / 5));
-  const archCount = Math.ceil(width / archUnit);
-  const archStartX = -((archCount * archUnit - width) / 2);
-  const archBaseH = Math.min(118, Math.max(84, height * 0.13));
-
-  ctx.fillStyle = '#180B11';
-  ctx.beginPath();
-  ctx.moveTo(0, height);
-  ctx.lineTo(0, height - archBaseH * 0.72);
-  for (let i = 0; i < archCount; i += 1) {
-    const ax = archStartX + i * archUnit;
-    ctx.lineTo(ax + archUnit * 0.12, height - archBaseH * 0.72);
-    ctx.quadraticCurveTo(
-      ax + archUnit * 0.5,
-      height - archBaseH * 1.24,
-      ax + archUnit * 0.88,
-      height - archBaseH * 0.72,
-    );
-    ctx.lineTo(ax + archUnit, height - archBaseH * 0.72);
-  }
-  ctx.lineTo(width, height);
-  ctx.closePath();
-  ctx.fill();
-
-  // Gold & alta arch trim pulsing softly on dhak drum beats
-  ctx.strokeStyle = `rgba(240, 199, 110, ${(0.16 + glow * 0.36 + beatRipple * 0.28).toFixed(3)})`;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  for (let i = 0; i < archCount; i += 1) {
-    const ax = archStartX + i * archUnit;
-    ctx.moveTo(ax + archUnit * 0.12, height - archBaseH * 0.72);
-    ctx.quadraticCurveTo(
-      ax + archUnit * 0.5,
-      height - archBaseH * 1.24,
-      ax + archUnit * 0.88,
-      height - archBaseH * 0.72,
-    );
-  }
-  ctx.stroke();
-
-  // Hanging marigold/brass lamps nestled inside each arch
-  for (let i = 0; i < archCount; i += 1) {
-    const lx = archStartX + (i + 0.5) * archUnit;
-    const ly = height - archBaseH * 0.8;
-    const flicker = reducedMotion ? 1 : 0.9 + Math.sin(time * 4 + i * 1.3) * 0.1;
-    ctx.fillStyle = `rgba(255, 214, 130, ${((0.2 + glow * 0.72 + beatRipple * 0.15) * flicker).toFixed(3)})`;
-    ctx.beginPath();
-    ctx.arc(lx, ly, 3.0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Calm dark scrim along the bottom edge so HUD buttons stay crisp
-  const bottomScrim = ctx.createLinearGradient(0, height - 76, 0, height);
-  bottomScrim.addColorStop(0, 'rgba(18, 9, 14, 0)');
-  bottomScrim.addColorStop(1, 'rgba(18, 9, 14, 0.92)');
-  ctx.fillStyle = bottomScrim;
-  ctx.fillRect(0, height - 76, width, 76);
-
-  ctx.restore();
-}
+// Layered world parallax scenes live in ./parallaxScenes.ts
 
 /**
  * Reverent Sandhi Puja finale: lights exactly 108 pradeep lamps across
@@ -1210,160 +970,7 @@ function drawSandhiPuja108Lamps(
   ctx.restore();
 }
 
-function drawChristmasVillage(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  illumination: number,
-  time: number,
-  reducedMotion: boolean,
-  isTreeFinale: boolean,
-  completed: boolean,
-  showBoard: boolean,
-): void {
-  const glow = Math.max(0, Math.min(1, illumination));
-  ctx.save();
 
-  // Smooth winter twilight wash warming subtly as baubles light up
-  const skyWash = ctx.createLinearGradient(0, height * 0.16, 0, height);
-  skyWash.addColorStop(0, 'rgba(20, 48, 52, 0)');
-  skyWash.addColorStop(0.55, `rgba(28, 72, 74, ${(0.08 + glow * 0.18).toFixed(3)})`);
-  skyWash.addColorStop(0.84, `rgba(232, 190, 101, ${(0.05 + glow * 0.18).toFixed(3)})`);
-  skyWash.addColorStop(1, `rgba(218, 238, 240, ${(0.08 + glow * 0.16).toFixed(3)})`);
-  ctx.fillStyle = skyWash;
-  ctx.fillRect(0, height * 0.16, width, height * 0.84);
-
-  // Subtle background village Christmas tree silhouette for the finale (or title/menu)
-  if (isTreeFinale || !showBoard) {
-    const tcx = width * 0.5;
-    const baseY = height - 86;
-    const treeH = showBoard ? Math.min(height * 0.64, 520) : Math.min(height * 0.5, 380);
-    const halfW = Math.min(width * 0.36, treeH * 0.44);
-
-    ctx.fillStyle = `rgba(14, 42, 36, ${showBoard ? 0.48 : 0.34})`;
-    for (let tier = 0; tier < 3; tier += 1) {
-      const topY = baseY - treeH * (1 - tier * 0.22);
-      const botY = baseY - treeH * (0.48 - tier * 0.24);
-      const w = halfW * (0.62 + tier * 0.22);
-      ctx.beginPath();
-      ctx.moveTo(tcx, topY);
-      ctx.lineTo(tcx + w, botY);
-      ctx.lineTo(tcx - w, botY);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // String-light dots on the village tree twinkling brightly once solved
-    const dotColors = ['#FF5A63', '#34D399', '#FACC15', '#FFFBE8'];
-    for (let i = 0; i < 24; i += 1) {
-      const frac = i / 23;
-      const ly = baseY - treeH * (0.12 + frac * 0.78);
-      const maxX = halfW * (1 - frac * 0.82);
-      const lx = tcx + Math.sin(i * 2.4) * maxX * 0.82;
-      const twinkle = reducedMotion ? 1 : 0.7 + Math.sin(time * 4.5 + i * 1.1) * 0.3;
-      const alpha = (completed ? 0.88 : 0.14 + glow * 0.48) * twinkle;
-      ctx.fillStyle = dotColors[i % dotColors.length];
-      ctx.globalAlpha = alpha;
-      ctx.beginPath();
-      ctx.arc(lx, ly, completed ? 3.2 : 2.1, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  // Rolling snowy hills framing the horizon
-  const hillBase = height - Math.min(92, Math.max(72, height * 0.1));
-  ctx.fillStyle = '#112529';
-  ctx.beginPath();
-  ctx.moveTo(0, height);
-  ctx.lineTo(0, hillBase + 14);
-  ctx.quadraticCurveTo(width * 0.25, hillBase - 22, width * 0.54, hillBase + 6);
-  ctx.quadraticCurveTo(width * 0.8, hillBase + 26, width, hillBase - 14);
-  ctx.lineTo(width, height);
-  ctx.closePath();
-  ctx.fill();
-
-  // Frost rim shimmer across the snow ridge
-  ctx.strokeStyle = `rgba(214, 236, 238, ${(0.18 + glow * 0.24).toFixed(3)})`;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(0, hillBase + 14);
-  ctx.quadraticCurveTo(width * 0.25, hillBase - 22, width * 0.54, hillBase + 6);
-  ctx.quadraticCurveTo(width * 0.8, hillBase + 26, width, hillBase - 14);
-  ctx.stroke();
-
-  // Cozy snowy village cottages & pine trees nestled along the ridge (kept clear of bottom buttons)
-  const unitW = Math.max(220, Math.min(340, width * 0.82));
-  const copies = Math.ceil(width / unitW) + 1;
-  const startX = -((copies * unitW - width) / 2);
-
-  for (let c = 0; c < copies; c += 1) {
-    const ox = startX + c * unitW;
-    const s = unitW / 320;
-    const ground = height - 48;
-
-    // Two evergreen pines per cluster
-    const drawPine = (px: number, ph: number) => {
-      ctx.fillStyle = '#0D211F';
-      ctx.beginPath();
-      ctx.moveTo(px, ground - ph);
-      ctx.lineTo(px + 13 * s, ground - ph * 0.3);
-      ctx.lineTo(px - 13 * s, ground - ph * 0.3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(px, ground - ph * 0.72);
-      ctx.lineTo(px + 17 * s, ground);
-      ctx.lineTo(px - 17 * s, ground);
-      ctx.closePath();
-      ctx.fill();
-    };
-    drawPine(ox + 26 * s, 68 * s);
-    drawPine(ox + 290 * s, 62 * s);
-
-    // Cottage silhouettes with snow caps
-    const drawCottage = (hx: number, hw: number, hh: number, winOffsets: number[]) => {
-      const hy = ground - hh;
-      ctx.fillStyle = '#132024';
-      ctx.fillRect(hx, hy, hw, hh);
-      // Roof
-      ctx.beginPath();
-      ctx.moveTo(hx - 6 * s, hy + 2);
-      ctx.lineTo(hx + hw * 0.5, hy - 22 * s);
-      ctx.lineTo(hx + hw + 6 * s, hy + 2);
-      ctx.closePath();
-      ctx.fill();
-      // Snow cap stroke
-      ctx.strokeStyle = `rgba(235, 246, 248, ${(0.35 + glow * 0.25).toFixed(3)})`;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(hx - 5 * s, hy + 1);
-      ctx.lineTo(hx + hw * 0.5, hy - 22 * s);
-      ctx.lineTo(hx + hw + 5 * s, hy + 1);
-      ctx.stroke();
-
-      // Glowing cottage windows brightening with baubles
-      for (const wx of winOffsets) {
-        const flicker = reducedMotion ? 1 : 0.9 + Math.sin(time * 3.1 + wx) * 0.1;
-        ctx.fillStyle = `rgba(255, 214, 128, ${((0.18 + glow * 0.78) * flicker).toFixed(3)})`;
-        ctx.fillRect(hx + wx * s, hy + 10 * s, 7 * s, 9 * s);
-      }
-    };
-
-    drawCottage(ox + 64 * s, 46 * s, 32 * s, [10, 28]);
-    drawCottage(ox + 150 * s, 54 * s, 38 * s, [10, 24, 38]);
-    drawCottage(ox + 228 * s, 40 * s, 28 * s, [16]);
-  }
-
-  // Calm dark scrim along the bottom edge so HUD buttons stay legible
-  const bottomScrim = ctx.createLinearGradient(0, height - 76, 0, height);
-  bottomScrim.addColorStop(0, 'rgba(9, 18, 21, 0)');
-  bottomScrim.addColorStop(1, 'rgba(9, 18, 21, 0.94)');
-  ctx.fillStyle = bottomScrim;
-  ctx.fillRect(0, height - 76, width, 76);
-
-  ctx.restore();
-}
 
 function drawTreeStarCelebration(
   ctx: CanvasRenderingContext2D,
@@ -1423,6 +1030,7 @@ export function renderFrame(
   reducedMotion: boolean,
   backdropCache?: BackdropCache | null,
   illumination = 0,
+  parallax: ParallaxOffset = { x: 0, y: 0 },
 ): BoardLayout | null {
   ctx.save();
 
@@ -1433,14 +1041,23 @@ export function renderFrame(
     ctx.fillRect(0, 0, width, height);
   }
 
-  // World-specific atmospheric backdrop
+  // World-specific multi-layered parallax backdrop
   if (theme.id === 'diwali') {
-    const townGlow = showBoard ? illumination : 0.45;
-    drawDiwaliTown(ctx, width, height, townGlow, reducedMotion ? 0 : time, reducedMotion);
+    const townGlow = showBoard ? illumination : 0.52;
+    drawDiwaliRooftopsParallax(
+      ctx,
+      width,
+      height,
+      townGlow,
+      reducedMotion ? 0 : time,
+      reducedMotion,
+      parallax,
+      showBoard,
+    );
   } else if (theme.id === 'durga-puja') {
-    const pandalGlow = showBoard ? illumination : 0.42;
+    const pandalGlow = showBoard ? illumination : 0.48;
     const hasGates = Boolean(board?.tiles.some((t) => t.kind === 'gate'));
-    drawDurgaPujaPandal(
+    drawKolkataPandalParallax(
       ctx,
       width,
       height,
@@ -1449,27 +1066,36 @@ export function renderFrame(
       board?.beatPhase ?? 0,
       hasGates,
       reducedMotion,
+      parallax,
       showBoard,
     );
   } else if (theme.id === 'christmas') {
-    const villageGlow = showBoard ? illumination : 0.45;
-    drawChristmasVillage(
+    const villageGlow = showBoard ? illumination : 0.52;
+    drawSnowyVillageParallax(
       ctx,
       width,
       height,
       villageGlow,
       reducedMotion ? 0 : time,
       reducedMotion,
+      parallax,
       Boolean(board?.isTreeStarFinale),
       Boolean(board?.completed),
       showBoard,
     );
   }
 
-  // Ambient rotating geometric motif
+  // Ambient rotating geometric motif shifting gently with far parallax depth
   const motifRadius = Math.min(width, height) * (showBoard ? 0.44 : 0.36);
   const motifTime = reducedMotion ? 0 : time;
-  drawWorldMotif(ctx, width * 0.5, showBoard ? height * 0.5 : height * 0.42, motifRadius, theme, motifTime);
+  drawWorldMotif(
+    ctx,
+    width * 0.5 + parallax.x * 8,
+    (showBoard ? height * 0.5 : height * 0.42) + parallax.y * 4,
+    motifRadius,
+    theme,
+    motifTime,
+  );
 
   // Sandhi Puja 108-lamp concentric chain lighting finale
   if (showBoard && board?.isSandhiFinale && board.completed) {
