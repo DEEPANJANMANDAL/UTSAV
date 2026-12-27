@@ -4,6 +4,7 @@ import { GameCanvas } from './components/GameCanvas';
 import type { CanvasBoardState } from './engine/canvasRenderer';
 import { toggleMirrorOrientation, traceLightPath } from './engine/lightPath';
 import { getBackScreen, getBodyGameState } from './engine/navigation';
+import { calculateStarRating, findHintTile } from './engine/scoring';
 import { clearProgress, loadProgress, saveProgress } from './engine/storage';
 import type {
   GridCoord,
@@ -51,8 +52,7 @@ export default function App() {
   }, []);
 
   const initialWorldId = requestedLevel?.worldId ?? initialProgress.lastWorldId;
-  const initialLevel =
-    requestedLevel ?? getLevelsForWorld(initialWorldId)[0];
+  const initialLevel = requestedLevel ?? getLevelsForWorld(initialWorldId)[0];
 
   const [progress, setProgress] = useState<SavedProgress>(initialProgress);
   const [worldId, setWorldId] = useState<WorldId>(initialWorldId);
@@ -66,8 +66,12 @@ export default function App() {
   const [boardTiles, setBoardTiles] = useState<TileConfig[]>(() =>
     cloneTiles(initialLevel.tiles),
   );
+  const [history, setHistory] = useState<TileConfig[][]>([]);
   const [moves, setMoves] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [hintCoord, setHintCoord] = useState<GridCoord | null>(null);
   const [levelComplete, setLevelComplete] = useState(false);
+  const [earnedStars, setEarnedStars] = useState(0);
 
   const completionHandledRef = useRef(false);
 
@@ -79,6 +83,11 @@ export default function App() {
     [activeLevel.cols, activeLevel.rows, boardTiles],
   );
 
+  const hintAvailable = useMemo(
+    () => findHintTile(activeLevel, boardTiles) !== null,
+    [activeLevel, boardTiles],
+  );
+
   const boardState: CanvasBoardState | null = useMemo(() => {
     if (screen !== 'play') return null;
     return {
@@ -87,8 +96,17 @@ export default function App() {
       tiles: boardTiles,
       trace,
       completed: levelComplete,
+      hintCoord,
     };
-  }, [screen, activeLevel.cols, activeLevel.rows, boardTiles, trace, levelComplete]);
+  }, [
+    screen,
+    activeLevel.cols,
+    activeLevel.rows,
+    boardTiles,
+    trace,
+    levelComplete,
+    hintCoord,
+  ]);
 
   // Sync audio mute state
   useEffect(() => {
@@ -117,13 +135,28 @@ export default function App() {
     }
   }, [theme.bgDeep]);
 
+  // Level timer: ticks only while actively playing and unpaused
+  useEffect(() => {
+    if (screen !== 'play' || paused || levelComplete) {
+      return;
+    }
+    const id = window.setInterval(() => {
+      setElapsedSeconds((sec) => sec + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [screen, paused, levelComplete]);
+
   const loadLevel = useCallback((level: LevelDefinition) => {
     completionHandledRef.current = false;
     setWorldId(level.worldId);
     setActiveLevel(level);
     setBoardTiles(cloneTiles(level.tiles));
+    setHistory([]);
     setMoves(0);
+    setElapsedSeconds(0);
+    setHintCoord(null);
     setLevelComplete(false);
+    setEarnedStars(0);
     setPaused(false);
     setScreen('play');
   }, []);
@@ -140,6 +173,7 @@ export default function App() {
   const handleOpenWorlds = useCallback(() => {
     audioManager.playTap();
     setPaused(false);
+    setHintCoord(null);
     setScreen('worlds');
   }, []);
 
@@ -172,10 +206,42 @@ export default function App() {
     audioManager.playTap();
     completionHandledRef.current = false;
     setBoardTiles(cloneTiles(activeLevel.tiles));
+    setHistory([]);
     setMoves(0);
+    setElapsedSeconds(0);
+    setHintCoord(null);
     setLevelComplete(false);
+    setEarnedStars(0);
     setPaused(false);
   }, [activeLevel]);
+
+  const handleUndo = useCallback(() => {
+    if (paused || levelComplete) return;
+    setHistory((prevHistory) => {
+      if (prevHistory.length === 0) return prevHistory;
+      const previousBoard = prevHistory[prevHistory.length - 1];
+      setBoardTiles(cloneTiles(previousBoard));
+      setMoves((m) => Math.max(0, m - 1));
+      setHintCoord(null);
+      audioManager.playTap();
+      return prevHistory.slice(0, -1);
+    });
+  }, [paused, levelComplete]);
+
+  const handleHint = useCallback(() => {
+    if (paused || levelComplete) return;
+    const target = findHintTile(activeLevel, boardTiles);
+    if (!target) {
+      setHintCoord(null);
+      return;
+    }
+    audioManager.playTap();
+    setHintCoord((prev) =>
+      prev && prev.col === target.col && prev.row === target.row
+        ? null
+        : target,
+    );
+  }, [activeLevel, boardTiles, paused, levelComplete]);
 
   const handleNextLevel = useCallback(() => {
     audioManager.playTap();
@@ -192,48 +258,85 @@ export default function App() {
     (coord: GridCoord) => {
       if (paused || levelComplete) return;
 
-      setBoardTiles((prev) => {
-        const idx = prev.findIndex(
-          (t) => t.col === coord.col && t.row === coord.row,
-        );
-        if (idx === -1) return prev;
-        const tile = prev[idx];
-        if (tile.kind !== 'mirror' || tile.locked || !tile.orientation) {
-          return prev;
-        }
-        const next = prev.slice();
-        next[idx] = {
-          ...tile,
-          orientation: toggleMirrorOrientation(tile.orientation),
-        };
-        audioManager.playMirrorTurn();
-        setMoves((m) => m + 1);
-        return next;
-      });
+      const idx = boardTiles.findIndex(
+        (t) => t.col === coord.col && t.row === coord.row,
+      );
+      if (idx === -1) return;
+      const tile = boardTiles[idx];
+      if (tile.kind !== 'mirror' || tile.locked || !tile.orientation) {
+        return;
+      }
+
+      const snapshot = cloneTiles(boardTiles);
+      const next = cloneTiles(boardTiles);
+      next[idx] = {
+        ...tile,
+        orientation: toggleMirrorOrientation(tile.orientation),
+      };
+
+      setHistory((h) => [...h, snapshot]);
+      setBoardTiles(next);
+      setMoves((m) => m + 1);
+      setHintCoord((currentHint) =>
+        currentHint &&
+        currentHint.col === coord.col &&
+        currentHint.row === coord.row
+          ? null
+          : currentHint,
+      );
+      audioManager.playMirrorTurn();
     },
-    [paused, levelComplete],
+    [boardTiles, paused, levelComplete],
   );
 
-  // Detect starter level completion
+  // Detect level completion & award 3-star rating
   useEffect(() => {
     if (screen !== 'play' || levelComplete || completionHandledRef.current) {
       return;
     }
     if (trace.allReceiversLit && moves > 0) {
       completionHandledRef.current = true;
+      const stars = calculateStarRating(moves, activeLevel.parMoves);
       audioManager.playLevelLit();
+      setHintCoord(null);
+      setEarnedStars(stars);
       setLevelComplete(true);
+
       setProgress((prev) => {
-        if (prev.completedLevelIds.includes(activeLevel.id)) {
-          return prev;
-        }
+        const completedLevelIds = prev.completedLevelIds.includes(
+          activeLevel.id,
+        )
+          ? prev.completedLevelIds
+          : [...prev.completedLevelIds, activeLevel.id];
+
+        const prevStars = prev.bestStarsByLevel[activeLevel.id] ?? 0;
+        const prevBestMoves = prev.bestMovesByLevel[activeLevel.id];
+
         return {
           ...prev,
-          completedLevelIds: [...prev.completedLevelIds, activeLevel.id],
+          completedLevelIds,
+          bestStarsByLevel: {
+            ...prev.bestStarsByLevel,
+            [activeLevel.id]: Math.max(prevStars, stars),
+          },
+          bestMovesByLevel: {
+            ...prev.bestMovesByLevel,
+            [activeLevel.id]:
+              prevBestMoves !== undefined
+                ? Math.min(prevBestMoves, moves)
+                : moves,
+          },
         };
       });
     }
-  }, [screen, levelComplete, trace.allReceiversLit, moves, activeLevel.id]);
+  }, [
+    screen,
+    levelComplete,
+    trace.allReceiversLit,
+    moves,
+    activeLevel.id,
+    activeLevel.parMoves,
+  ]);
 
   const handleToggleMute = useCallback(() => {
     setProgress((prev) => {
@@ -261,6 +364,7 @@ export default function App() {
   const handleBack = useCallback(() => {
     audioManager.playTap();
     setPaused(false);
+    setHintCoord(null);
     setScreen((current) => getBackScreen(current));
   }, []);
 
@@ -291,6 +395,15 @@ export default function App() {
           handleRestartLevel();
           return;
         }
+        if (key === 'z') {
+          e.preventDefault();
+          handleUndo();
+          return;
+        }
+        if (key === 'h') {
+          handleHint();
+          return;
+        }
       } else if (e.key === 'Escape' && screen !== 'title') {
         handleBack();
       }
@@ -304,6 +417,8 @@ export default function App() {
     handleStart,
     handleToggleMute,
     handleRestartLevel,
+    handleUndo,
+    handleHint,
     handleBack,
   ]);
 
@@ -356,6 +471,7 @@ export default function App() {
           levels={worldLevels}
           theme={theme}
           completedLevelIds={progress.completedLevelIds}
+          bestStarsByLevel={progress.bestStarsByLevel}
           muted={progress.muted}
           onSelectLevel={handleSelectLevel}
           onBack={handleBack}
@@ -371,11 +487,19 @@ export default function App() {
           paused={paused}
           completed={levelComplete}
           moves={moves}
+          elapsedSeconds={elapsedSeconds}
           litTargets={trace.litReceivers.length}
           totalTargets={trace.totalReceivers}
+          canUndo={history.length > 0}
+          hintActive={hintCoord !== null}
+          hintAvailable={hintAvailable}
+          earnedStars={earnedStars}
+          bestMoves={progress.bestMovesByLevel[activeLevel.id]}
           hasNextLevel={hasNextLevel}
           onBack={handleBack}
           onToggleMute={handleToggleMute}
+          onUndo={handleUndo}
+          onHint={handleHint}
           onRestart={handleRestartLevel}
           onTogglePause={() => setPaused((p) => !p)}
           onNextLevel={handleNextLevel}
@@ -383,6 +507,7 @@ export default function App() {
           onGoTitle={() => {
             audioManager.playTap();
             setPaused(false);
+            setHintCoord(null);
             setScreen('title');
           }}
         />

@@ -32,6 +32,8 @@ export interface LevelDefinition {
   subtitle: string;
   cols: number;
   rows: number;
+  parMoves: number;
+  solution?: Record<string, MirrorOrientation>;
   unlockedByDefault: boolean;
   tiles: TileConfig[];
 }
@@ -49,6 +51,8 @@ export interface SavedProgress {
   reducedMotion: boolean;
   lastWorldId: WorldId;
   completedLevelIds: string[];
+  bestStarsByLevel: Record<string, number>;
+  bestMovesByLevel: Record<string, number>;
 }
 
 export interface BeamSegment {

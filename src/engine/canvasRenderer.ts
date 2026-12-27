@@ -18,6 +18,7 @@ export interface CanvasBoardState {
   tiles: readonly TileConfig[];
   trace: TraceResult;
   completed: boolean;
+  hintCoord?: GridCoord | null;
 }
 
 interface AmbientParticle {
@@ -58,8 +59,8 @@ export function computeBoardLayout(
 ): BoardLayout {
   const isCompact = viewWidth < 640;
   const sideMargin = isCompact ? 22 : 48;
-  const topReserve = isCompact ? 110 : 124;
-  const bottomReserve = isCompact ? 96 : 84;
+  const topReserve = isCompact ? 124 : 132;
+  const bottomReserve = isCompact ? 104 : 96;
 
   const availW = Math.max(200, viewWidth - sideMargin * 2);
   const availH = Math.max(200, viewHeight - topReserve - bottomReserve);
@@ -458,6 +459,30 @@ function drawBoard(
       ctx.roundRect(-tileSize * 0.31, -2, tileSize * 0.62, 4, 2);
       ctx.fill();
       ctx.restore();
+
+      // Hint highlight ring when player taps Hint
+      if (
+        board.hintCoord &&
+        board.hintCoord.col === tile.col &&
+        board.hintCoord.row === tile.row
+      ) {
+        const hintPulse = 0.55 + Math.sin(time * 5.2) * 0.45;
+        ctx.save();
+        ctx.strokeStyle = theme.accent;
+        ctx.lineWidth = 2.6;
+        ctx.globalAlpha = 0.6 + hintPulse * 0.4;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.roundRect(
+          originX + tile.col * tileSize + 2,
+          originY + tile.row * tileSize + 2,
+          tileSize - 4,
+          tileSize - 4,
+          12,
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   }
 

@@ -1,4 +1,7 @@
+import { Lightbulb, RotateCcw, Undo2 } from 'lucide-react';
+import { StarRatingRow } from '../components/StarRatingRow';
 import { TopBar } from '../components/TopBar';
+import { formatTimer } from '../engine/scoring';
 import type { LevelDefinition } from '../engine/types';
 import { getWorldInfo } from '../levels/worlds';
 import type { WorldTheme } from '../styles/theme';
@@ -10,11 +13,19 @@ interface PlayScreenProps {
   paused: boolean;
   completed: boolean;
   moves: number;
+  elapsedSeconds: number;
   litTargets: number;
   totalTargets: number;
+  canUndo: boolean;
+  hintActive: boolean;
+  hintAvailable: boolean;
+  earnedStars: number;
+  bestMoves?: number;
   hasNextLevel: boolean;
   onBack: () => void;
   onToggleMute: () => void;
+  onUndo: () => void;
+  onHint: () => void;
   onRestart: () => void;
   onTogglePause: () => void;
   onNextLevel: () => void;
@@ -29,11 +40,19 @@ export function PlayScreen({
   paused,
   completed,
   moves,
+  elapsedSeconds,
   litTargets,
   totalTargets,
+  canUndo,
+  hintActive,
+  hintAvailable,
+  earnedStars,
+  bestMoves,
   hasNextLevel,
   onBack,
   onToggleMute,
+  onUndo,
+  onHint,
   onRestart,
   onTogglePause,
   onNextLevel,
@@ -41,40 +60,121 @@ export function PlayScreen({
   onGoTitle,
 }: PlayScreenProps) {
   const world = getWorldInfo(level.worldId);
+  const formattedTime = formatTimer(elapsedSeconds);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between">
-      <TopBar
-        title={`${world.name} · Stage ${level.number}`}
-        subtitle={level.title}
-        theme={theme}
-        muted={muted}
-        onBack={onBack}
-        backLabel="Back to stages"
-        onToggleMute={onToggleMute}
-        onRestart={onRestart}
-        onPause={onTogglePause}
-      />
+      {/* Top HUD zone: Level Name, Pause, Mute + slim live metrics row */}
+      <div className="flex flex-col gap-2">
+        <TopBar
+          title={level.title}
+          subtitle={`${world.name} · Stage ${level.number}`}
+          theme={theme}
+          muted={muted}
+          onBack={onBack}
+          backLabel="Back to stages"
+          onToggleMute={onToggleMute}
+          onPause={onTogglePause}
+        />
 
-      {/* Compact bottom guidance strip */}
-      <div className="safe-pb safe-px flex w-full items-center justify-center">
         <div
-          className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-xs font-medium"
+          aria-label="Level status"
+          className="safe-px flex w-full items-center justify-center gap-3 text-xs font-medium tabular-nums"
           style={{ color: theme.textSecondary }}
         >
-          <span>Tap a mirror to rotate</span>
+          <span>
+            Moves{' '}
+            <strong
+              className="font-semibold"
+              style={{ color: theme.textPrimary }}
+            >
+              {moves}
+            </strong>
+            <span style={{ color: theme.textMuted }}>/{level.parMoves}</span>
+          </span>
           <span aria-hidden="true" style={{ color: theme.textMuted }}>
             ·
           </span>
-          <span className="tabular-nums" style={{ color: theme.accent }}>
-            Targets {litTargets}/{totalTargets}
+          <span aria-label={`Timer ${formattedTime}`}>
+            Time{' '}
+            <strong
+              className="font-semibold"
+              style={{ color: theme.textPrimary }}
+            >
+              {formattedTime}
+            </strong>
           </span>
           <span aria-hidden="true" style={{ color: theme.textMuted }}>
             ·
           </span>
-          <span className="tabular-nums" style={{ color: theme.textPrimary }}>
-            Moves {moves}
+          <span style={{ color: theme.accent }}>
+            {litTargets}/{totalTargets} Lit
           </span>
+        </div>
+      </div>
+
+      {/* Bottom Action Dock: Undo, Hint, Reset */}
+      <div className="safe-pb safe-px flex w-full items-center justify-center">
+        <div className="pointer-events-auto flex items-center gap-2.5">
+          <button
+            type="button"
+            disabled={!canUndo || paused || completed}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onUndo();
+            }}
+            aria-label="Undo last move"
+            className="flex h-11 min-w-[88px] items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold tracking-wide transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+            style={{
+              backgroundColor: theme.surface,
+              borderColor: theme.surfaceBorder,
+              color: theme.textPrimary,
+            }}
+          >
+            <Undo2 className="h-4 w-4" />
+            <span>Undo</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!hintAvailable || paused || completed}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onHint();
+            }}
+            aria-label="Show hint"
+            aria-pressed={hintActive}
+            className="flex h-11 min-w-[88px] items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold tracking-wide transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+            style={{
+              backgroundColor: hintActive ? theme.accent : theme.surface,
+              borderColor: hintActive
+                ? theme.accent
+                : theme.surfaceBorderStrong,
+              color: hintActive ? theme.accentContrast : theme.accent,
+            }}
+          >
+            <Lightbulb className="h-4 w-4" />
+            <span>Hint</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={paused || completed}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onRestart();
+            }}
+            aria-label="Reset level"
+            className="flex h-11 min-w-[88px] items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold tracking-wide transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+            style={{
+              backgroundColor: theme.surface,
+              borderColor: theme.surfaceBorder,
+              color: theme.textPrimary,
+            }}
+          >
+            <RotateCcw className="h-4 w-4" />
+            <span>Reset</span>
+          </button>
         </div>
       </div>
 
@@ -102,7 +202,7 @@ export function PlayScreen({
                 Paused
               </h2>
               <p className="mt-1 text-xs" style={{ color: theme.textMuted }}>
-                {world.name} · Stage {level.number}
+                {level.title} · {formattedTime}
               </p>
             </div>
 
@@ -128,7 +228,7 @@ export function PlayScreen({
                   color: theme.textPrimary,
                 }}
               >
-                Restart
+                Reset
               </button>
               <button
                 type="button"
@@ -155,14 +255,14 @@ export function PlayScreen({
         </div>
       ) : null}
 
-      {/* Stage Lit modal */}
+      {/* Level-Complete Popup with 3-Star Rating */}
       {completed ? (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Stage completed"
+          aria-label="Level complete"
           className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center p-5"
-          style={{ backgroundColor: 'rgba(6, 4, 8, 0.7)' }}
+          style={{ backgroundColor: 'rgba(6, 4, 8, 0.72)' }}
         >
           <div
             className="flex w-full max-w-xs flex-col gap-5 rounded-2xl border p-6 text-center"
@@ -183,8 +283,28 @@ export function PlayScreen({
               </p>
             </div>
 
+            <div className="flex flex-col items-center gap-2">
+              <StarRatingRow
+                stars={earnedStars}
+                accentColor={theme.accent}
+                emptyStrokeColor={theme.surfaceBorderStrong}
+                emptyFillColor={theme.surface}
+                size={38}
+                label={`${earnedStars} of 3 stars`}
+              />
+              <p
+                className="text-xs font-medium tabular-nums"
+                style={{ color: theme.textSecondary }}
+              >
+                {earnedStars} of 3 stars
+                {earnedStars === 3
+                  ? ' · Perfect path'
+                  : ` · Par ${level.parMoves} moves`}
+              </p>
+            </div>
+
             <div
-              className="flex items-center justify-around border-y py-3 text-center"
+              className="grid grid-cols-3 border-y py-3 text-center tabular-nums"
               style={{ borderColor: theme.surfaceBorder }}
             >
               <div>
@@ -195,7 +315,7 @@ export function PlayScreen({
                   Moves
                 </p>
                 <p
-                  className="font-display tabular-nums mt-0.5 text-2xl font-semibold"
+                  className="font-display mt-0.5 text-xl font-semibold"
                   style={{ color: theme.textPrimary }}
                 >
                   {moves}
@@ -206,13 +326,27 @@ export function PlayScreen({
                   className="text-[11px] uppercase tracking-wider"
                   style={{ color: theme.textMuted }}
                 >
-                  Stage
+                  Time
                 </p>
                 <p
-                  className="font-display tabular-nums mt-0.5 text-2xl font-semibold"
+                  className="font-display mt-0.5 text-xl font-semibold"
                   style={{ color: theme.textPrimary }}
                 >
-                  {level.number}
+                  {formattedTime}
+                </p>
+              </div>
+              <div>
+                <p
+                  className="text-[11px] uppercase tracking-wider"
+                  style={{ color: theme.textMuted }}
+                >
+                  Best
+                </p>
+                <p
+                  className="font-display mt-0.5 text-xl font-semibold"
+                  style={{ color: theme.accent }}
+                >
+                  {bestMoves ?? moves}
                 </p>
               </div>
             </div>

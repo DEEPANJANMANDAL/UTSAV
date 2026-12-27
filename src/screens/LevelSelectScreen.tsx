@@ -1,4 +1,5 @@
-import { Check, Lock, Play } from 'lucide-react';
+import { Lock, Play } from 'lucide-react';
+import { StarRatingRow } from '../components/StarRatingRow';
 import { TopBar } from '../components/TopBar';
 import { WorldGlyph } from '../components/WorldGlyph';
 import { isLevelUnlocked } from '../engine/navigation';
@@ -11,6 +12,7 @@ interface LevelSelectScreenProps {
   levels: LevelDefinition[];
   theme: WorldTheme;
   completedLevelIds: readonly string[];
+  bestStarsByLevel: Record<string, number>;
   muted: boolean;
   onSelectLevel: (level: LevelDefinition) => void;
   onBack: () => void;
@@ -22,6 +24,7 @@ export function LevelSelectScreen({
   levels,
   theme,
   completedLevelIds,
+  bestStarsByLevel,
   muted,
   onSelectLevel,
   onBack,
@@ -69,6 +72,7 @@ export function LevelSelectScreen({
           {levels.map((level) => {
             const unlocked = isLevelUnlocked(level, levels, completedLevelIds);
             const completed = completedLevelIds.includes(level.id);
+            const stars = bestStarsByLevel[level.id] ?? (completed ? 1 : 0);
 
             return (
               <button
@@ -117,11 +121,11 @@ export function LevelSelectScreen({
                       {level.title}
                     </h3>
                     <p
-                      className="truncate text-xs mt-0.5"
+                      className="truncate text-xs mt-0.5 tabular-nums"
                       style={{ color: theme.textMuted }}
                     >
                       {completed
-                        ? 'Lit · Replay anytime'
+                        ? `${stars}/3 stars · Par ${level.parMoves} moves`
                         : unlocked
                           ? level.subtitle
                           : 'Complete the previous stage to unlock'}
@@ -130,7 +134,7 @@ export function LevelSelectScreen({
                 </div>
 
                 <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center"
+                  className="flex shrink-0 items-center justify-center"
                   style={{
                     color: completed
                       ? theme.accent
@@ -140,7 +144,13 @@ export function LevelSelectScreen({
                   }}
                 >
                   {completed ? (
-                    <Check className="h-5 w-5" />
+                    <StarRatingRow
+                      stars={stars}
+                      accentColor={theme.accent}
+                      emptyStrokeColor={theme.surfaceBorderStrong}
+                      emptyFillColor={theme.surface}
+                      size={18}
+                    />
                   ) : unlocked ? (
                     <Play className="h-5 w-5" />
                   ) : (
