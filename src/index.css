@@ -113,6 +113,154 @@
   animation: utsav-spark 2.2s ease-in-out infinite;
 }
 
+@keyframes utsav-char-idle {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(0.8deg);
+  }
+}
+
+@keyframes utsav-char-happy {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  25% {
+    transform: translateY(-9px) scale(1.04) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-2px) scale(0.99) rotate(1.5deg);
+  }
+  75% {
+    transform: translateY(-8px) scale(1.03) rotate(2deg);
+  }
+}
+
+@keyframes utsav-char-hint {
+  0%,
+  100% {
+    transform: translateX(0px) rotate(0deg);
+  }
+  30% {
+    transform: translateX(3px) rotate(3.2deg) translateY(-2px);
+  }
+  65% {
+    transform: translateX(-2px) rotate(-1.6deg);
+  }
+}
+
+@keyframes utsav-prop-lift {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes utsav-drum-stick {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(-18deg);
+  }
+  55% {
+    transform: rotate(8deg);
+  }
+}
+
+@keyframes utsav-drum-stick-alt {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(16deg);
+  }
+  55% {
+    transform: rotate(-9deg);
+  }
+}
+
+@keyframes utsav-sparkle-pop {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+}
+
+@keyframes utsav-sound-ring {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.82);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.38);
+  }
+}
+
+@keyframes utsav-scarf-sway {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+
+.utsav-char-idle {
+  animation: utsav-char-idle 3.4s ease-in-out infinite;
+}
+
+.utsav-char-happy {
+  animation: utsav-char-happy 1.05s ease-in-out infinite;
+}
+
+.utsav-char-hint {
+  animation: utsav-char-hint 1.85s ease-in-out infinite;
+}
+
+.utsav-prop-lift {
+  animation: utsav-prop-lift 1.2s ease-in-out infinite;
+}
+
+.utsav-drum-stick-l {
+  animation: utsav-drum-stick 0.62s ease-in-out infinite;
+}
+
+.utsav-drum-stick-r {
+  animation: utsav-drum-stick-alt 0.62s ease-in-out infinite;
+}
+
+.utsav-sparkle-pop {
+  animation: utsav-sparkle-pop 1.1s ease-in-out infinite;
+}
+
+.utsav-sparkle-pop-delay {
+  animation: utsav-sparkle-pop 1.1s ease-in-out 0.35s infinite;
+}
+
+.utsav-sound-ring {
+  animation: utsav-sound-ring 1.1s ease-out infinite;
+}
+
+.utsav-scarf-sway {
+  animation: utsav-scarf-sway 2.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

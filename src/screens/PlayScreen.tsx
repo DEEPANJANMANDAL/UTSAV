@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Lightbulb, RotateCcw, Undo2 } from 'lucide-react';
+import { FestivalCharacter } from '../components/FestivalCharacters';
 import { StarRatingRow } from '../components/StarRatingRow';
 import { TopBar } from '../components/TopBar';
 import { TutorialHand } from '../components/TutorialHand';
+import {
+  getCharacterDialogue,
+  getCharacterForWorld,
+  resolveCharacterMood,
+} from '../engine/characters';
 import { computeBoardLayout } from '../engine/canvasRenderer';
 import { formatTimer } from '../engine/scoring';
 import { TUTORIAL_STEPS, type TutorialStep } from '../engine/tutorial';
@@ -82,6 +88,9 @@ export function PlayScreen({
   onFinishTutorial,
 }: PlayScreenProps) {
   const world = getWorldInfo(level.worldId);
+  const companion = getCharacterForWorld(level.worldId);
+  const companionMood = resolveCharacterMood({ completed, hintActive });
+  const companionLine = getCharacterDialogue(companion.id, companionMood, level.number);
   const formattedTime = formatTimer(elapsedSeconds);
   const isTutorial = tutorialStep !== null;
   const activeStepMeta =
@@ -344,8 +353,40 @@ export function PlayScreen({
         />
       ) : null}
 
-      {/* Bottom Action Dock: Undo, Hint, Reset */}
-      <div className="safe-pb safe-px flex w-full items-center justify-center">
+      {/* Bottom Action Dock: optional companion hint whisper + Undo, Hint, Reset */}
+      <div className="safe-pb safe-px flex w-full flex-col items-center gap-2">
+        {!isTutorial && !paused && !completed && hintActive ? (
+          <div
+            data-testid="companion-hint-whisper"
+            className="pointer-events-none flex max-w-xs items-center gap-2 rounded-2xl border px-3 py-1.5"
+            style={{
+              backgroundColor: theme.surfaceElevated,
+              borderColor: theme.accent,
+            }}
+          >
+            <FestivalCharacter
+              characterId={companion.id}
+              mood="hint"
+              reducedMotion={reducedMotion}
+              className="h-11 w-11 shrink-0"
+            />
+            <div className="min-w-0 text-left">
+              <p
+                className="text-[10px] font-bold uppercase tracking-wider"
+                style={{ color: theme.accent }}
+              >
+                {companion.name}
+              </p>
+              <p
+                className="text-xs font-medium leading-snug"
+                style={{ color: theme.textPrimary }}
+              >
+                {companionLine}
+              </p>
+            </div>
+          </div>
+        ) : null}
+
         <div className="pointer-events-auto flex items-center gap-2.5">
           <button
             ref={undoBtnRef}
@@ -516,7 +557,13 @@ export function PlayScreen({
               borderColor: theme.accent,
             }}
           >
-            <div>
+            <div className="flex flex-col items-center">
+              <FestivalCharacter
+                characterId={companion.id}
+                mood="happy"
+                reducedMotion={reducedMotion}
+                className="h-20 w-20"
+              />
               <h2
                 className="font-display text-2xl font-semibold tracking-wider"
                 style={{ color: theme.textPrimary }}
@@ -533,6 +580,12 @@ export function PlayScreen({
                   : level.isTreeStarFinale
                     ? 'The snowy village glows golden'
                     : `${world.name} · ${level.title}`}
+              </p>
+              <p
+                className="mt-1.5 text-xs italic"
+                style={{ color: theme.textSecondary }}
+              >
+                “{companionLine}” — {companion.name}
               </p>
             </div>
 

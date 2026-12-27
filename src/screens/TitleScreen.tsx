@@ -10,9 +10,16 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { GuideCharacter } from '../components/GuideCharacter';
+import { FestivalCharacter } from '../components/FestivalCharacters';
 import { StatsModal, VaultModal } from '../components/LobbyModals';
 import { WorldGlyph } from '../components/WorldGlyph';
+import {
+  getCharacterDialogue,
+  getCharacterForWorld,
+  getCharacterList,
+  type CharacterId,
+  type CharacterMood,
+} from '../engine/characters';
 import {
   computePlayerStats,
   getVaultBadges,
@@ -55,11 +62,31 @@ export function TitleScreen({
   onToggleMute,
 }: TitleScreenProps) {
   const [activeModal, setActiveModal] = useState<'vault' | 'stats' | null>(null);
+  const [featuredCharacterId, setFeaturedCharacterId] = useState<CharacterId>(
+    () => getCharacterForWorld(activeWorldId).id,
+  );
+  const [characterMood, setCharacterMood] = useState<CharacterMood>('idle');
+  const [dialogueIndex, setDialogueIndex] = useState(0);
 
   const worlds = getWorldsList();
+  const characters = getCharacterList();
+  const featuredCharacter =
+    characters.find((c) => c.id === featuredCharacterId) ?? characters[0];
+  const featuredTheme = getWorldTheme(featuredCharacter.worldId);
+  const activeDialogue = getCharacterDialogue(
+    featuredCharacter.id,
+    characterMood,
+    dialogueIndex,
+  );
   const stats = computePlayerStats(progress, LEVELS);
   const badges = getVaultBadges(progress, LEVELS);
   const dailySolved = progress.completedLevelIds.includes(dailyPuzzle.level.id);
+
+  const moods: readonly { id: CharacterMood; label: string }[] = [
+    { id: 'idle', label: 'Idle' },
+    { id: 'happy', label: 'Happy' },
+    { id: 'hint', label: 'Hint' },
+  ];
 
   return (
     <main className="relative z-10 flex h-full w-full flex-col justify-between overflow-hidden safe-pt safe-pb safe-px">
@@ -123,15 +150,127 @@ export function TitleScreen({
         </div>
       </header>
 
-      {/* Center hero: animated guide character floating above the festival cards */}
-      <section className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-2 py-2">
-        <GuideCharacter theme={theme} reducedMotion={reducedMotion} />
-        <p
-          className="text-center text-xs font-medium tracking-wide"
-          style={{ color: theme.textSecondary }}
+      {/* Center hero: interactive animated SVG companion (Mira, Dhaki Dada, Pip) */}
+      <section className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-1.5 py-1 [@media(max-height:660px)]:gap-1">
+        {/* Compact character switcher */}
+        <div
+          role="tablist"
+          aria-label="Festival companions"
+          className="flex items-center gap-1"
         >
-          Choose a festival to kindle the light
-        </p>
+          {characters.map((char) => {
+            const cTheme = getWorldTheme(char.worldId);
+            const selected = char.id === featuredCharacter.id;
+            return (
+              <button
+                key={char.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => {
+                  setFeaturedCharacterId(char.id);
+                  setCharacterMood('idle');
+                  setDialogueIndex(0);
+                }}
+                className="relative px-2.5 py-1 text-[11px] font-semibold tracking-wide transition-colors"
+                style={{
+                  color: selected ? theme.textPrimary : theme.textMuted,
+                }}
+              >
+                {char.name}
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-2.5 bottom-0 h-[2px] rounded-full transition-opacity"
+                  style={{
+                    backgroundColor: cTheme.accent,
+                    opacity: selected ? 1 : 0,
+                  }}
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Animated SVG character — tap to cycle short dialogue */}
+        <button
+          type="button"
+          onClick={() => setDialogueIndex((i) => i + 1)}
+          aria-label={`Next line from ${featuredCharacter.name}`}
+          className="relative flex flex-col items-center justify-center rounded-full focus-visible:outline-offset-4 active:scale-[0.98]"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute h-40 w-40 rounded-full [@media(max-height:660px)]:h-28 [@media(max-height:660px)]:w-28 sm:h-48 sm:w-48"
+            style={{
+              background: `radial-gradient(circle, ${featuredTheme.accentSoft} 0%, rgba(0,0,0,0) 72%)`,
+            }}
+          />
+          <FestivalCharacter
+            characterId={featuredCharacter.id}
+            mood={characterMood}
+            reducedMotion={reducedMotion}
+            className="h-[156px] w-[156px] [@media(max-height:660px)]:h-[116px] [@media(max-height:660px)]:w-[116px] sm:h-[184px] sm:w-[184px]"
+          />
+        </button>
+
+        {/* Short dialogue speech bubble */}
+        <div
+          data-testid="character-dialogue"
+          className="relative max-w-[300px] rounded-2xl border px-3.5 py-2 text-center [@media(max-height:660px)]:px-3 [@media(max-height:660px)]:py-1.5"
+          style={{
+            backgroundColor: theme.surfaceElevated,
+            borderColor: featuredTheme.surfaceBorderStrong,
+          }}
+        >
+          <p
+            className="text-xs font-medium leading-snug [@media(max-height:660px)]:text-[11px]"
+            style={{ color: theme.textPrimary }}
+          >
+            “{activeDialogue}”
+          </p>
+          <p
+            className="mt-0.5 text-[10px] font-semibold tracking-wider uppercase"
+            style={{ color: featuredTheme.accent }}
+          >
+            {featuredCharacter.name} · {featuredCharacter.role}
+          </p>
+        </div>
+
+        {/* Compact mood animation switcher: Idle / Happy / Hint */}
+        <div
+          role="group"
+          aria-label="Character mood"
+          className="flex items-center gap-1.5"
+        >
+          {moods.map((m) => {
+            const active = characterMood === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setCharacterMood(m.id);
+                  setDialogueIndex(0);
+                }}
+                className="h-7 rounded-lg border px-2.5 text-[10px] font-semibold tracking-wider uppercase transition-colors active:scale-95"
+                style={{
+                  backgroundColor: active
+                    ? featuredTheme.accent
+                    : theme.surface,
+                  borderColor: active
+                    ? featuredTheme.accent
+                    : theme.surfaceBorder,
+                  color: active
+                    ? featuredTheme.accentContrast
+                    : theme.textSecondary,
+                }}
+              >
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       {/* Bottom lobby deck: 3 world cards side-by-side + Daily Puzzle + 4 utility buttons */}
