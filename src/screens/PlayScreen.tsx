@@ -1,7 +1,11 @@
+import { useEffect, useRef, useState } from 'react';
 import { Lightbulb, RotateCcw, Undo2 } from 'lucide-react';
 import { StarRatingRow } from '../components/StarRatingRow';
 import { TopBar } from '../components/TopBar';
+import { TutorialHand } from '../components/TutorialHand';
+import { computeBoardLayout } from '../engine/canvasRenderer';
 import { formatTimer } from '../engine/scoring';
+import { TUTORIAL_STEPS, type TutorialStep } from '../engine/tutorial';
 import type { LevelDefinition } from '../engine/types';
 import { getWorldInfo } from '../levels/worlds';
 import type { WorldTheme } from '../styles/theme';
@@ -26,6 +30,8 @@ interface PlayScreenProps {
   earnedStars: number;
   bestMoves?: number;
   hasNextLevel: boolean;
+  tutorialStep?: TutorialStep | null;
+  reducedMotion?: boolean;
   onBack: () => void;
   onToggleMute: () => void;
   onUndo: () => void;
@@ -35,6 +41,9 @@ interface PlayScreenProps {
   onNextLevel: () => void;
   onOpenWorlds: () => void;
   onGoTitle: () => void;
+  onSkipTutorial?: () => void;
+  onReplayTutorial?: () => void;
+  onFinishTutorial?: () => void;
 }
 
 export function PlayScreen({
@@ -57,6 +66,8 @@ export function PlayScreen({
   earnedStars,
   bestMoves,
   hasNextLevel,
+  tutorialStep = null,
+  reducedMotion = false,
   onBack,
   onToggleMute,
   onUndo,
@@ -66,155 +77,280 @@ export function PlayScreen({
   onNextLevel,
   onOpenWorlds,
   onGoTitle,
+  onSkipTutorial,
+  onReplayTutorial,
+  onFinishTutorial,
 }: PlayScreenProps) {
   const world = getWorldInfo(level.worldId);
   const formattedTime = formatTimer(elapsedSeconds);
+  const isTutorial = tutorialStep !== null;
+  const activeStepMeta =
+    tutorialStep && tutorialStep !== 'complete'
+      ? TUTORIAL_STEPS[tutorialStep]
+      : null;
+
+  const undoBtnRef = useRef<HTMLButtonElement | null>(null);
+  const hintBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [handPos, setHandPos] = useState<{
+    x: number;
+    y: number;
+    dir: 'up' | 'down';
+  } | null>(null);
+
+  useEffect(() => {
+    if (!activeStepMeta || paused) {
+      setHandPos(null);
+      return;
+    }
+
+    const computePos = () => {
+      if (activeStepMeta.coord) {
+        const layout = computeBoardLayout(
+          window.innerWidth,
+          window.innerHeight,
+          level.cols,
+          level.rows,
+        );
+        setHandPos({
+          x: layout.originX + (activeStepMeta.coord.col + 0.5) * layout.tileSize,
+          y: layout.originY + (activeStepMeta.coord.row + 0.5) * layout.tileSize,
+          dir: 'up',
+        });
+        return;
+      }
+      const targetEl =
+        activeStepMeta.target === 'undo'
+          ? undoBtnRef.current
+          : hintBtnRef.current;
+      if (targetEl) {
+        const rect = targetEl.getBoundingClientRect();
+        setHandPos({
+          x: rect.left + rect.width / 2,
+          y: rect.top + 8,
+          dir: 'down',
+        });
+      }
+    };
+
+    computePos();
+    const timer = window.setTimeout(computePos, 40);
+    window.addEventListener('resize', computePos);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', computePos);
+    };
+  }, [activeStepMeta, level.cols, level.rows, paused]);
+
+  const undoDisabled = isTutorial
+    ? tutorialStep !== 'undo' || paused
+    : !canUndo || paused || completed;
+  const hintDisabled = isTutorial
+    ? tutorialStep !== 'hint' || paused
+    : !hintAvailable || paused || completed;
+  const resetDisabled = isTutorial ? true : paused || completed;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between">
       {/* Top HUD zone: Level Name, Pause, Mute + slim live metrics row */}
       <div className="flex flex-col gap-2">
         <TopBar
-          title={level.title}
-          subtitle={`${world.name} · Stage ${level.number}`}
+          title={isTutorial ? 'How to Play' : level.title}
+          subtitle={
+            isTutorial
+              ? 'Interactive Demo'
+              : `${world.name} · Stage ${level.number}`
+          }
           theme={theme}
           muted={muted}
           onBack={onBack}
-          backLabel="Back to stages"
+          backLabel={isTutorial ? 'Exit tutorial' : 'Back to stages'}
           onToggleMute={onToggleMute}
-          onPause={onTogglePause}
+          onPause={isTutorial ? undefined : onTogglePause}
         />
 
-        <div
-          aria-label="Level status"
-          className="safe-px flex w-full items-center justify-center gap-3 text-xs font-medium tabular-nums"
-          style={{ color: theme.textSecondary }}
-        >
-          <span>
-            Moves{' '}
-            <strong
-              className="font-semibold"
-              style={{ color: theme.textPrimary }}
-            >
-              {moves}
-            </strong>
-            <span style={{ color: theme.textMuted }}>/{level.parMoves}</span>
-          </span>
-          <span aria-hidden="true" style={{ color: theme.textMuted }}>
-            ·
-          </span>
-          <span aria-label={`Timer ${formattedTime}`}>
-            Time{' '}
-            <strong
-              className="font-semibold"
-              style={{ color: theme.textPrimary }}
-            >
-              {formattedTime}
-            </strong>
-          </span>
-          <span aria-hidden="true" style={{ color: theme.textMuted }}>
-            ·
-          </span>
-          <span
-            style={{
-              color:
-                theme.id === 'durga-puja'
-                  ? theme.secondaryAccent
-                  : theme.accent,
-            }}
+        {isTutorial && activeStepMeta ? (
+          <div
+            data-testid="tutorial-banner"
+            className="pointer-events-auto safe-px mx-auto flex w-full max-w-md flex-col items-center gap-2 pt-1"
           >
-            {litTargets}/{totalTargets} Lit
-          </span>
-          {hasGates ? (
-            <>
+            <p
+              className="text-center text-sm font-semibold tracking-wide"
+              style={{ color: theme.textPrimary }}
+            >
+              <span
+                className="tabular-nums mr-2"
+                style={{ color: theme.accent }}
+              >
+                {activeStepMeta.number}/{activeStepMeta.total}
+              </span>
+              {activeStepMeta.label}
+            </p>
+            <div className="flex items-center gap-4">
+              <button
+                type="button"
+                onClick={onReplayTutorial}
+                className="h-9 px-3 text-xs font-semibold tracking-wider uppercase transition-opacity hover:opacity-100 active:scale-95"
+                style={{ color: theme.textSecondary }}
+              >
+                Replay
+              </button>
               <span aria-hidden="true" style={{ color: theme.textMuted }}>
                 ·
               </span>
-              <span
-                data-testid="dhak-indicator"
-                data-gate-open={gateOpen ? 'true' : 'false'}
-                className="inline-flex items-center gap-1.5 font-semibold"
-                style={{
-                  color: gateOpen
-                    ? theme.id === 'durga-puja'
-                      ? theme.secondaryAccent
-                      : theme.accent
-                    : theme.textSecondary,
-                }}
+              <button
+                type="button"
+                onClick={onSkipTutorial}
+                className="h-9 px-3 text-xs font-semibold tracking-wider uppercase transition-opacity hover:opacity-100 active:scale-95"
+                style={{ color: theme.accent }}
               >
-                <svg
-                  width="16"
-                  height="12"
-                  viewBox="0 0 16 12"
-                  fill="none"
-                  aria-hidden="true"
-                  className="transition-transform duration-150"
+                Skip
+              </button>
+            </div>
+          </div>
+        ) : !isTutorial ? (
+          <div
+            aria-label="Level status"
+            className="safe-px flex w-full items-center justify-center gap-3 text-xs font-medium tabular-nums"
+            style={{ color: theme.textSecondary }}
+          >
+            <span>
+              Moves{' '}
+              <strong
+                className="font-semibold"
+                style={{ color: theme.textPrimary }}
+              >
+                {moves}
+              </strong>
+              <span style={{ color: theme.textMuted }}>/{level.parMoves}</span>
+            </span>
+            <span aria-hidden="true" style={{ color: theme.textMuted }}>
+              ·
+            </span>
+            <span aria-label={`Timer ${formattedTime}`}>
+              Time{' '}
+              <strong
+                className="font-semibold"
+                style={{ color: theme.textPrimary }}
+              >
+                {formattedTime}
+              </strong>
+            </span>
+            <span aria-hidden="true" style={{ color: theme.textMuted }}>
+              ·
+            </span>
+            <span
+              style={{
+                color:
+                  theme.id === 'durga-puja'
+                    ? theme.secondaryAccent
+                    : theme.accent,
+              }}
+            >
+              {litTargets}/{totalTargets} Lit
+            </span>
+            {hasGates ? (
+              <>
+                <span aria-hidden="true" style={{ color: theme.textMuted }}>
+                  ·
+                </span>
+                <span
+                  data-testid="dhak-indicator"
+                  data-gate-open={gateOpen ? 'true' : 'false'}
+                  className="inline-flex items-center gap-1.5 font-semibold"
                   style={{
-                    transform:
-                      gateOpen && beatPhase < 0.22 ? 'scale(1.18)' : 'scale(1)',
+                    color: gateOpen
+                      ? theme.id === 'durga-puja'
+                        ? theme.secondaryAccent
+                        : theme.accent
+                      : theme.textSecondary,
                   }}
                 >
-                  <rect
-                    x="3"
-                    y="2.5"
-                    width="10"
-                    height="7"
-                    rx="2.5"
-                    fill={gateOpen ? theme.accent : 'none'}
-                    fillOpacity={gateOpen ? 0.25 : 0}
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                  />
-                  <line
-                    x1="5.6"
-                    y1="2.8"
-                    x2="7.2"
-                    y2="9.2"
-                    stroke="currentColor"
-                    strokeWidth="1"
-                  />
-                  <line
-                    x1="10.4"
-                    y1="2.8"
-                    x2="8.8"
-                    y2="9.2"
-                    stroke="currentColor"
-                    strokeWidth="1"
-                  />
-                  <line
-                    x1="1.2"
-                    y1="4"
-                    x2="1.2"
-                    y2="8"
-                    stroke="currentColor"
-                    strokeWidth="1.3"
-                    strokeLinecap="round"
-                    opacity={gateOpen ? 1 : 0.35}
-                  />
-                  <line
-                    x1="14.8"
-                    y1="4"
-                    x2="14.8"
-                    y2="8"
-                    stroke="currentColor"
-                    strokeWidth="1.3"
-                    strokeLinecap="round"
-                    opacity={gateOpen ? 1 : 0.35}
-                  />
-                </svg>
-                <span>{gateOpen ? 'Dhak Open' : 'Dhak Closed'}</span>
-              </span>
-            </>
-          ) : null}
-        </div>
+                  <svg
+                    width="16"
+                    height="12"
+                    viewBox="0 0 16 12"
+                    fill="none"
+                    aria-hidden="true"
+                    className="transition-transform duration-150"
+                    style={{
+                      transform:
+                        gateOpen && beatPhase < 0.22 ? 'scale(1.18)' : 'scale(1)',
+                    }}
+                  >
+                    <rect
+                      x="3"
+                      y="2.5"
+                      width="10"
+                      height="7"
+                      rx="2.5"
+                      fill={gateOpen ? theme.accent : 'none'}
+                      fillOpacity={gateOpen ? 0.25 : 0}
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                    />
+                    <line
+                      x1="5.6"
+                      y1="2.8"
+                      x2="7.2"
+                      y2="9.2"
+                      stroke="currentColor"
+                      strokeWidth="1"
+                    />
+                    <line
+                      x1="10.4"
+                      y1="2.8"
+                      x2="8.8"
+                      y2="9.2"
+                      stroke="currentColor"
+                      strokeWidth="1"
+                    />
+                    <line
+                      x1="1.2"
+                      y1="4"
+                      x2="1.2"
+                      y2="8"
+                      stroke="currentColor"
+                      strokeWidth="1.3"
+                      strokeLinecap="round"
+                      opacity={gateOpen ? 1 : 0.35}
+                    />
+                    <line
+                      x1="14.8"
+                      y1="4"
+                      x2="14.8"
+                      y2="8"
+                      stroke="currentColor"
+                      strokeWidth="1.3"
+                      strokeLinecap="round"
+                      opacity={gateOpen ? 1 : 0.35}
+                    />
+                  </svg>
+                  <span>{gateOpen ? 'Dhak Open' : 'Dhak Closed'}</span>
+                </span>
+              </>
+            ) : null}
+          </div>
+        ) : null}
       </div>
+
+      {/* Animated pointing hand cue for interactive demo tutorial */}
+      {isTutorial && handPos && activeStepMeta ? (
+        <TutorialHand
+          x={handPos.x}
+          y={handPos.y}
+          accentColor={theme.accent}
+          reducedMotion={reducedMotion}
+          pointDirection={handPos.dir}
+        />
+      ) : null}
 
       {/* Bottom Action Dock: Undo, Hint, Reset */}
       <div className="safe-pb safe-px flex w-full items-center justify-center">
         <div className="pointer-events-auto flex items-center gap-2.5">
           <button
+            ref={undoBtnRef}
             type="button"
-            disabled={!canUndo || paused || completed}
+            disabled={undoDisabled}
             onClick={(e) => {
               e.currentTarget.blur();
               onUndo();
@@ -222,9 +358,14 @@ export function PlayScreen({
             aria-label="Undo last move"
             className="flex h-11 min-w-[88px] items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold tracking-wide transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
             style={{
-              backgroundColor: theme.surface,
-              borderColor: theme.surfaceBorder,
-              color: theme.textPrimary,
+              backgroundColor:
+                tutorialStep === 'undo' ? theme.accent : theme.surface,
+              borderColor:
+                tutorialStep === 'undo' ? theme.accent : theme.surfaceBorder,
+              color:
+                tutorialStep === 'undo'
+                  ? theme.accentContrast
+                  : theme.textPrimary,
             }}
           >
             <Undo2 className="h-4 w-4" />
@@ -232,8 +373,9 @@ export function PlayScreen({
           </button>
 
           <button
+            ref={hintBtnRef}
             type="button"
-            disabled={!hintAvailable || paused || completed}
+            disabled={hintDisabled}
             onClick={(e) => {
               e.currentTarget.blur();
               onHint();
@@ -242,11 +384,18 @@ export function PlayScreen({
             aria-pressed={hintActive}
             className="flex h-11 min-w-[88px] items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold tracking-wide transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
             style={{
-              backgroundColor: hintActive ? theme.accent : theme.surface,
-              borderColor: hintActive
-                ? theme.accent
-                : theme.surfaceBorderStrong,
-              color: hintActive ? theme.accentContrast : theme.accent,
+              backgroundColor:
+                hintActive || tutorialStep === 'hint'
+                  ? theme.accent
+                  : theme.surface,
+              borderColor:
+                hintActive || tutorialStep === 'hint'
+                  ? theme.accent
+                  : theme.surfaceBorderStrong,
+              color:
+                hintActive || tutorialStep === 'hint'
+                  ? theme.accentContrast
+                  : theme.accent,
             }}
           >
             <Lightbulb className="h-4 w-4" />
@@ -255,7 +404,7 @@ export function PlayScreen({
 
           <button
             type="button"
-            disabled={paused || completed}
+            disabled={resetDisabled}
             onClick={(e) => {
               e.currentTarget.blur();
               onRestart();
@@ -494,6 +643,63 @@ export function PlayScreen({
                 }}
               >
                 Replay
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {/* Interactive Tutorial Complete modal */}
+      {tutorialStep === 'complete' ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tutorial complete"
+          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center p-5"
+          style={{ backgroundColor: 'rgba(6, 4, 8, 0.68)' }}
+        >
+          <div
+            className="flex w-full max-w-xs flex-col gap-5 rounded-2xl border p-6 text-center"
+            style={{
+              backgroundColor: theme.surfaceElevated,
+              borderColor: theme.accent,
+            }}
+          >
+            <div>
+              <h2
+                className="font-display text-2xl font-semibold tracking-wider"
+                style={{ color: theme.textPrimary }}
+              >
+                Ready to Play
+              </h2>
+              <p className="mt-1 text-xs" style={{ color: theme.accent }}>
+                Rotate mirrors · Undo · Hint
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                data-start="true"
+                onClick={onFinishTutorial}
+                className="h-12 w-full rounded-xl text-sm font-semibold transition-transform active:scale-[0.98]"
+                style={{
+                  backgroundColor: theme.accent,
+                  color: theme.accentContrast,
+                }}
+              >
+                Start Playing
+              </button>
+              <button
+                type="button"
+                onClick={onReplayTutorial}
+                className="h-11 w-full rounded-xl border text-sm font-medium transition-transform active:scale-[0.98]"
+                style={{
+                  backgroundColor: theme.surface,
+                  borderColor: theme.surfaceBorder,
+                  color: theme.textPrimary,
+                }}
+              >
+                Replay Tutorial
               </button>
             </div>
           </div>

@@ -8,6 +8,7 @@ interface TitleScreenProps {
   onStart: () => void;
   onOpenWorlds: () => void;
   onOpenSettings: () => void;
+  onOpenTutorial: () => void;
   onToggleMute: () => void;
 }
 
@@ -17,6 +18,7 @@ export function TitleScreen({
   onStart,
   onOpenWorlds,
   onOpenSettings,
+  onOpenTutorial,
   onToggleMute,
 }: TitleScreenProps) {
   return (
@@ -104,6 +106,18 @@ export function TitleScreen({
             }}
           >
             Settings
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onOpenTutorial();
+            }}
+            className="mt-1 h-11 w-full rounded-xl text-xs font-semibold tracking-wider uppercase transition-opacity hover:opacity-100 active:scale-[0.98]"
+            style={{ color: theme.accent, opacity: 0.88 }}
+          >
+            How to Play
           </button>
         </nav>
       </div>

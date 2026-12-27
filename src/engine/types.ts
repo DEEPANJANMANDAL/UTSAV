@@ -62,6 +62,7 @@ export interface WorldInfo {
 export interface SavedProgress {
   muted: boolean;
   reducedMotion: boolean;
+  tutorialSeen?: boolean;
   lastWorldId: WorldId;
   completedLevelIds: string[];
   unlockedLevelIds: string[];

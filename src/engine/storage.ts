@@ -6,6 +6,7 @@ export const PROGRESS_STORAGE_KEY = 'utsav_path_of_light_progress_v1';
 export const DEFAULT_PROGRESS: SavedProgress = {
   muted: false,
   reducedMotion: false,
+  tutorialSeen: false,
   lastWorldId: 'diwali',
   completedLevelIds: [],
   unlockedLevelIds: [],
@@ -43,6 +44,7 @@ export function createEmptyProgress(): SavedProgress {
   return {
     muted: DEFAULT_PROGRESS.muted,
     reducedMotion: DEFAULT_PROGRESS.reducedMotion,
+    tutorialSeen: DEFAULT_PROGRESS.tutorialSeen,
     lastWorldId: DEFAULT_PROGRESS.lastWorldId,
     completedLevelIds: [],
     unlockedLevelIds: [],
@@ -105,6 +107,7 @@ export function loadProgress(): SavedProgress {
     return {
       muted: Boolean(parsed.muted),
       reducedMotion: Boolean(parsed.reducedMotion),
+      tutorialSeen: Boolean(parsed.tutorialSeen),
       lastWorldId: isValidWorldId(parsed.lastWorldId)
         ? parsed.lastWorldId
         : DEFAULT_PROGRESS.lastWorldId,

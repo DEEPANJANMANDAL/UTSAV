@@ -15,6 +15,12 @@ import {
   recordLevelCompletion,
   saveProgress,
 } from './engine/storage';
+import {
+  advanceTutorial,
+  isTutorialTileAllowed,
+  TUTORIAL_LEVEL,
+  type TutorialStep,
+} from './engine/tutorial';
 import type {
   GridCoord,
   LevelDefinition,
@@ -56,23 +62,40 @@ function getInitialLevelId(): string | null {
   }
 }
 
+function getInitialTutorial(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return new URLSearchParams(window.location.search).get('tutorial') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
   const initialProgress = useMemo(() => loadProgress(), []);
   const autostart = useMemo(() => getInitialAutostart(), []);
+  const requestedTutorial = useMemo(() => getInitialTutorial(), []);
   const requestedLevel = useMemo(() => {
     const id = getInitialLevelId();
     return id ? getLevelById(id) : undefined;
   }, []);
 
-  const initialWorldId = requestedLevel?.worldId ?? initialProgress.lastWorldId;
-  const initialLevel = requestedLevel ?? getLevelsForWorld(initialWorldId)[0];
+  const initialWorldId = requestedTutorial
+    ? 'diwali'
+    : (requestedLevel?.worldId ?? initialProgress.lastWorldId);
+  const initialLevel = requestedTutorial
+    ? TUTORIAL_LEVEL
+    : (requestedLevel ?? getLevelsForWorld(initialWorldId)[0]);
 
   const [progress, setProgress] = useState<SavedProgress>(initialProgress);
   const [worldId, setWorldId] = useState<WorldId>(initialWorldId);
   const [screen, setScreen] = useState<ScreenId>(
-    autostart || requestedLevel ? 'play' : 'title',
+    autostart || requestedLevel || requestedTutorial ? 'play' : 'title',
   );
   const [paused, setPaused] = useState(false);
+  const [tutorialStep, setTutorialStep] = useState<TutorialStep | null>(
+    requestedTutorial ? 'rotate' : null,
+  );
 
   const worldLevels = useMemo(() => getLevelsForWorld(worldId), [worldId]);
   const [activeLevel, setActiveLevel] = useState<LevelDefinition>(initialLevel);
@@ -271,22 +294,83 @@ export default function App() {
     setLevelComplete(false);
     setEarnedStars(0);
     setPaused(false);
+    setTutorialStep(null);
     setScreen('play');
   }, []);
 
+  const handleStartTutorial = useCallback(() => {
+    audioManager.playWorldChime();
+    completionHandledRef.current = false;
+    lastBeatIndexRef.current = 0;
+    setWorldId('diwali');
+    setActiveLevel(TUTORIAL_LEVEL);
+    setBoardTiles(cloneTiles(TUTORIAL_LEVEL.tiles));
+    setHistory([]);
+    setMoves(0);
+    setElapsedSeconds(0);
+    setBeatTimeSeconds(0);
+    setSandhiProgress(0);
+    setTreeStarProgress(0);
+    setHintCoord(null);
+    setLevelComplete(false);
+    setEarnedStars(0);
+    setPaused(false);
+    setTutorialStep('rotate');
+    setScreen('play');
+  }, []);
+
+  const handleReplayTutorial = useCallback(() => {
+    audioManager.playTap();
+    completionHandledRef.current = false;
+    setWorldId('diwali');
+    setActiveLevel(TUTORIAL_LEVEL);
+    setBoardTiles(cloneTiles(TUTORIAL_LEVEL.tiles));
+    setHistory([]);
+    setMoves(0);
+    setElapsedSeconds(0);
+    setHintCoord(null);
+    setLevelComplete(false);
+    setEarnedStars(0);
+    setPaused(false);
+    setTutorialStep((prev) => advanceTutorial(prev ?? 'rotate', { type: 'replay' }));
+    setScreen('play');
+  }, []);
+
+  const handleExitTutorialToPlay = useCallback(() => {
+    audioManager.playTap();
+    setProgress((prev) => ({ ...prev, tutorialSeen: true }));
+    setTutorialStep(null);
+    const levels = getLevelsForWorld(worldId);
+    const firstLevel = levels[0] ?? getLevelsForWorld('diwali')[0];
+    if (firstLevel) {
+      loadLevel(firstLevel);
+    }
+  }, [worldId, loadLevel]);
+
   const handleStart = useCallback(() => {
+    if (!progress.tutorialSeen && progress.completedLevelIds.length === 0) {
+      handleStartTutorial();
+      return;
+    }
     audioManager.playWorldChime();
     const levels = getLevelsForWorld(worldId);
     const firstLevel = levels[0];
     if (firstLevel) {
       loadLevel(firstLevel);
     }
-  }, [worldId, loadLevel]);
+  }, [
+    progress.tutorialSeen,
+    progress.completedLevelIds.length,
+    worldId,
+    loadLevel,
+    handleStartTutorial,
+  ]);
 
   const handleOpenWorlds = useCallback(() => {
     audioManager.playTap();
     setPaused(false);
     setHintCoord(null);
+    setTutorialStep(null);
     setScreen('worlds');
   }, []);
 
@@ -334,6 +418,7 @@ export default function App() {
 
   const handleUndo = useCallback(() => {
     if (paused || levelComplete) return;
+    if (tutorialStep !== null && tutorialStep !== 'undo') return;
     setHistory((prevHistory) => {
       if (prevHistory.length === 0) return prevHistory;
       const previousBoard = prevHistory[prevHistory.length - 1];
@@ -341,24 +426,37 @@ export default function App() {
       setMoves((m) => Math.max(0, m - 1));
       setHintCoord(null);
       audioManager.playTap();
+      if (tutorialStep === 'undo') {
+        setTutorialStep((curr) =>
+          curr ? advanceTutorial(curr, { type: 'undo-used' }) : null,
+        );
+      }
       return prevHistory.slice(0, -1);
     });
-  }, [paused, levelComplete]);
+  }, [paused, levelComplete, tutorialStep]);
 
   const handleHint = useCallback(() => {
     if (paused || levelComplete) return;
+    if (tutorialStep !== null && tutorialStep !== 'hint') return;
     const target = findHintTile(activeLevel, boardTiles);
     if (!target) {
       setHintCoord(null);
       return;
     }
     audioManager.playTap();
+    if (tutorialStep === 'hint') {
+      setHintCoord(target);
+      setTutorialStep((curr) =>
+        curr ? advanceTutorial(curr, { type: 'hint-used' }) : null,
+      );
+      return;
+    }
     setHintCoord((prev) =>
       prev && prev.col === target.col && prev.row === target.row
         ? null
         : target,
     );
-  }, [activeLevel, boardTiles, paused, levelComplete]);
+  }, [activeLevel, boardTiles, paused, levelComplete, tutorialStep]);
 
   const handleNextLevel = useCallback(() => {
     audioManager.playTap();
@@ -374,6 +472,9 @@ export default function App() {
   const handleTileTap = useCallback(
     (coord: GridCoord) => {
       if (paused || levelComplete) return;
+      if (tutorialStep !== null && !isTutorialTileAllowed(tutorialStep, coord)) {
+        return;
+      }
 
       const idx = boardTiles.findIndex(
         (t) => t.col === coord.col && t.row === coord.row,
@@ -402,13 +503,34 @@ export default function App() {
           : currentHint,
       );
       audioManager.playMirrorTurn();
+
+      if (tutorialStep === 'rotate') {
+        setTutorialStep((curr) =>
+          curr ? advanceTutorial(curr, { type: 'mirror-rotated', coord }) : null,
+        );
+      }
     },
-    [boardTiles, paused, levelComplete],
+    [boardTiles, paused, levelComplete, tutorialStep],
   );
+
+  // Advance tutorial when the demo diya lights up (instead of showing win modal)
+  useEffect(() => {
+    if (tutorialStep === 'light' && trace.allReceiversLit) {
+      audioManager.playLevelLit();
+      setTutorialStep((curr) =>
+        curr ? advanceTutorial(curr, { type: 'target-lit' }) : null,
+      );
+    }
+  }, [tutorialStep, trace.allReceiversLit]);
 
   // Detect level completion & award 3-star rating
   useEffect(() => {
-    if (screen !== 'play' || levelComplete || completionHandledRef.current) {
+    if (
+      screen !== 'play' ||
+      tutorialStep !== null ||
+      levelComplete ||
+      completionHandledRef.current
+    ) {
       return;
     }
     if (trace.allReceiversLit && moves > 0) {
@@ -469,8 +591,13 @@ export default function App() {
     audioManager.playTap();
     setPaused(false);
     setHintCoord(null);
+    if (tutorialStep !== null) {
+      setTutorialStep(null);
+      setScreen('title');
+      return;
+    }
     setScreen((current) => getBackScreen(current));
-  }, []);
+  }, [tutorialStep]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -553,6 +680,7 @@ export default function App() {
           onStart={handleStart}
           onOpenWorlds={handleOpenWorlds}
           onOpenSettings={handleOpenSettings}
+          onOpenTutorial={handleStartTutorial}
           onToggleMute={handleToggleMute}
         />
       ) : null}
@@ -606,6 +734,8 @@ export default function App() {
           earnedStars={earnedStars}
           bestMoves={progress.bestMovesByLevel[activeLevel.id]}
           hasNextLevel={hasNextLevel}
+          tutorialStep={tutorialStep}
+          reducedMotion={progress.reducedMotion}
           onBack={handleBack}
           onToggleMute={handleToggleMute}
           onUndo={handleUndo}
@@ -614,10 +744,14 @@ export default function App() {
           onTogglePause={() => setPaused((p) => !p)}
           onNextLevel={handleNextLevel}
           onOpenWorlds={handleOpenWorlds}
+          onSkipTutorial={handleExitTutorialToPlay}
+          onReplayTutorial={handleReplayTutorial}
+          onFinishTutorial={handleExitTutorialToPlay}
           onGoTitle={() => {
             audioManager.playTap();
             setPaused(false);
             setHintCoord(null);
+            setTutorialStep(null);
             setScreen('title');
           }}
         />
@@ -631,6 +765,7 @@ export default function App() {
           completedCount={progress.completedLevelIds.length}
           onToggleMute={handleToggleMute}
           onToggleReducedMotion={handleToggleReducedMotion}
+          onReplayTutorial={handleStartTutorial}
           onResetProgress={handleResetProgress}
           onBack={handleBack}
         />

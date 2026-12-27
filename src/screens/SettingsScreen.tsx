@@ -8,6 +8,7 @@ interface SettingsScreenProps {
   completedCount: number;
   onToggleMute: () => void;
   onToggleReducedMotion: () => void;
+  onReplayTutorial: () => void;
   onResetProgress: () => void;
   onBack: () => void;
 }
@@ -19,6 +20,7 @@ export function SettingsScreen({
   completedCount,
   onToggleMute,
   onToggleReducedMotion,
+  onReplayTutorial,
   onResetProgress,
   onBack,
 }: SettingsScreenProps) {
@@ -102,6 +104,35 @@ export function SettingsScreen({
               }}
             >
               {reducedMotion ? 'On' : 'Off'}
+            </button>
+          </div>
+
+          <div
+            className="flex items-center justify-between gap-4 px-5 py-4"
+            style={{ borderTop: `1px solid ${theme.surfaceBorder}` }}
+          >
+            <div>
+              <h3
+                className="text-sm font-semibold"
+                style={{ color: theme.textPrimary }}
+              >
+                Tutorial Demo
+              </h3>
+              <p className="mt-0.5 text-xs" style={{ color: theme.textMuted }}>
+                Replay the interactive guide for mirrors, Undo &amp; Hint
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onReplayTutorial}
+              className="h-10 min-w-[76px] shrink-0 rounded-xl border px-3 text-xs font-semibold transition-transform active:scale-95"
+              style={{
+                backgroundColor: theme.surface,
+                borderColor: theme.surfaceBorderStrong,
+                color: theme.accent,
+              }}
+            >
+              Replay
             </button>
           </div>
         </div>
