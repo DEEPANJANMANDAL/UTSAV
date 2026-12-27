@@ -46,6 +46,7 @@ interface TitleScreenProps {
   onStartDaily: () => void;
   onOpenSettings: () => void;
   onOpenTutorial: () => void;
+  onOpenLanding?: () => void;
   onToggleMute: () => void;
 }
 
@@ -61,6 +62,7 @@ export function TitleScreen({
   onStartDaily,
   onOpenSettings,
   onOpenTutorial,
+  onOpenLanding,
   onToggleMute,
 }: TitleScreenProps) {
   const [activeModal, setActiveModal] = useState<'vault' | 'stats' | null>(null);
@@ -95,12 +97,24 @@ export function TitleScreen({
       {/* Compact top lobby header: brand title, total stars & mute toggle */}
       <header className="mx-auto flex w-full max-w-md items-center justify-between gap-2 pt-0.5">
         <div className="min-w-0">
-          <h1
-            className="font-display text-2xl font-semibold tracking-[0.12em] leading-none sm:text-3xl"
-            style={{ color: theme.textPrimary }}
-          >
-            Utsav
-          </h1>
+          {onOpenLanding ? (
+            <button
+              type="button"
+              onClick={onOpenLanding}
+              aria-label="Open landing page"
+              className="font-display block text-left text-2xl font-semibold tracking-[0.12em] leading-none transition-opacity hover:opacity-85 sm:text-3xl"
+              style={{ color: theme.textPrimary }}
+            >
+              Utsav
+            </button>
+          ) : (
+            <h1
+              className="font-display text-2xl font-semibold tracking-[0.12em] leading-none sm:text-3xl"
+              style={{ color: theme.textPrimary }}
+            >
+              Utsav
+            </h1>
+          )}
           <p
             className="mt-1 text-[10px] font-semibold tracking-[0.22em] uppercase"
             style={{ color: theme.accent }}

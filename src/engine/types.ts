@@ -1,6 +1,6 @@
 import type { WorldId } from '../styles/theme';
 
-export type ScreenId = 'title' | 'worlds' | 'levels' | 'play' | 'settings';
+export type ScreenId = 'landing' | 'title' | 'worlds' | 'levels' | 'play' | 'settings';
 
 export type BodyGameState = 'title' | 'playing' | 'paused' | 'gameover';
 

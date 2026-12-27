@@ -10,6 +10,8 @@ export function getBackScreen(current: ScreenId): ScreenId {
       return 'levels';
     case 'settings':
       return 'title';
+    case 'landing':
+      return 'landing';
     case 'title':
     default:
       return 'title';

@@ -36,6 +36,7 @@ import {
   getNextLevelInWorld,
   LEVELS,
 } from './levels/levels';
+import { LandingScreen } from './screens/LandingScreen';
 import { LevelSelectScreen } from './screens/LevelSelectScreen';
 import { PlayScreen } from './screens/PlayScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
@@ -74,6 +75,15 @@ function getInitialTutorial(): boolean {
   }
 }
 
+function getInitialScreenParam(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return new URLSearchParams(window.location.search).get('screen');
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const initialProgress = useMemo(() => loadProgress(), []);
   const autostart = useMemo(() => getInitialAutostart(), []);
@@ -90,11 +100,14 @@ export default function App() {
     ? TUTORIAL_LEVEL
     : (requestedLevel ?? getLevelsForWorld(initialWorldId)[0]);
 
+  const requestedScreen = useMemo(() => getInitialScreenParam(), []);
   const [progress, setProgress] = useState<SavedProgress>(initialProgress);
   const [worldId, setWorldId] = useState<WorldId>(initialWorldId);
-  const [screen, setScreen] = useState<ScreenId>(
-    autostart || requestedLevel || requestedTutorial ? 'play' : 'title',
-  );
+  const [screen, setScreen] = useState<ScreenId>(() => {
+    if (autostart || requestedLevel || requestedTutorial) return 'play';
+    if (requestedScreen === 'lobby' || requestedScreen === 'title') return 'title';
+    return 'landing';
+  });
   const [paused, setPaused] = useState(false);
   const [tutorialStep, setTutorialStep] = useState<TutorialStep | null>(
     requestedTutorial ? 'rotate' : null,
@@ -776,15 +789,32 @@ export default function App() {
       className="relative h-full w-full overflow-hidden select-none"
       style={cssVars as React.CSSProperties}
     >
+      {screen === 'landing' ? (
+        <LandingScreen
+          reducedMotion={progress.reducedMotion}
+          onPlay={() => {
+            audioManager.unlock();
+            audioManager.playWorldChime();
+            setScreen('title');
+          }}
+          onPlayWorld={(nextWorldId) => {
+            audioManager.unlock();
+            handleSelectWorld(nextWorldId);
+          }}
+        />
+      ) : null}
+
       {/* Persistent isolated HTML5 2D Canvas */}
-      <GameCanvas
-        theme={theme}
-        showBoard={screen === 'play'}
-        board={boardState}
-        reducedMotion={progress.reducedMotion}
-        interactive={screen === 'play' && !paused && !levelComplete}
-        onTileTap={handleTileTap}
-      />
+      {screen !== 'landing' ? (
+        <GameCanvas
+          theme={theme}
+          showBoard={screen === 'play'}
+          board={boardState}
+          reducedMotion={progress.reducedMotion}
+          interactive={screen === 'play' && !paused && !levelComplete}
+          onTileTap={handleTileTap}
+        />
+      ) : null}
 
       {screen === 'title' ? (
         <TitleScreen
@@ -799,6 +829,10 @@ export default function App() {
           onStartDaily={handleStartDaily}
           onOpenSettings={handleOpenSettings}
           onOpenTutorial={handleStartTutorial}
+          onOpenLanding={() => {
+            audioManager.playTap();
+            setScreen('landing');
+          }}
           onToggleMute={handleToggleMute}
         />
       ) : null}

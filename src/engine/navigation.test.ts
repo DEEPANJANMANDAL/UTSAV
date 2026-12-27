@@ -9,6 +9,7 @@ import {
 import { getLevelsForWorld } from '../levels/levels';
 
 test('back navigation follows screen hierarchy', () => {
+  assert.equal(getBackScreen('landing'), 'landing');
   assert.equal(getBackScreen('title'), 'title');
   assert.equal(getBackScreen('worlds'), 'title');
   assert.equal(getBackScreen('levels'), 'worlds');
@@ -17,6 +18,7 @@ test('back navigation follows screen hierarchy', () => {
 });
 
 test('body dataset state maps accurately from screen, pause, and completion', () => {
+  assert.equal(getBodyGameState('landing', false, false), 'title');
   assert.equal(getBodyGameState('title', false, false), 'title');
   assert.equal(getBodyGameState('worlds', false, false), 'title');
   assert.equal(getBodyGameState('play', false, false), 'playing');

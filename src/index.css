@@ -261,7 +261,148 @@
   animation: utsav-scarf-sway 2.8s ease-in-out infinite;
 }
 
+@keyframes utsav-flame-ignite {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.55);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+}
+
+@keyframes utsav-flame-flicker {
+  0%,
+  100% {
+    transform: scaleX(1) scaleY(1) rotate(-0.8deg);
+  }
+  25% {
+    transform: scaleX(0.95) scaleY(1.06) rotate(1.1deg);
+  }
+  50% {
+    transform: scaleX(1.03) scaleY(0.96) rotate(-0.4deg);
+  }
+  75% {
+    transform: scaleX(0.97) scaleY(1.04) rotate(0.9deg);
+  }
+}
+
+@keyframes utsav-flame-halo {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.85;
+  }
+}
+
+@keyframes utsav-ember-rise {
+  0% {
+    transform: translateY(0px) translateX(0px) scale(0.8);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.9;
+  }
+  75% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateY(-110px) translateX(var(--ember-drift, 12px)) scale(0.35);
+    opacity: 0;
+  }
+}
+
+@keyframes utsav-hero-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
+
+.utsav-flame-ignite {
+  animation: utsav-flame-ignite 1.1s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.utsav-flame-flicker {
+  animation: utsav-flame-flicker 2.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+}
+
+.utsav-flame-flicker-inner {
+  animation: utsav-flame-flicker 1.9s ease-in-out 0.2s infinite reverse;
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+}
+
+.utsav-flame-halo {
+  animation: utsav-flame-halo 3.6s ease-in-out infinite;
+}
+
+.utsav-ember {
+  animation: utsav-ember-rise var(--ember-duration, 3.8s) ease-out var(--ember-delay, 0s) infinite;
+}
+
+.utsav-hero-rise {
+  animation: utsav-hero-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.utsav-hero-rise-delay-1 {
+  animation: utsav-hero-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
+}
+
+.utsav-hero-rise-delay-2 {
+  animation: utsav-hero-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+}
+
+@keyframes utsav-shine-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  52%,
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+.utsav-btn-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.utsav-btn-shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 44%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 250, 232, 0) 0%,
+    rgba(255, 250, 232, 0.48) 50%,
+    rgba(255, 250, 232, 0) 100%
+  );
+  transform: translateX(-140%) skewX(-22deg);
+  animation: utsav-shine-sweep 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .utsav-btn-shine::after {
+    display: none;
+  }
   *,
   *::before,
   *::after {
