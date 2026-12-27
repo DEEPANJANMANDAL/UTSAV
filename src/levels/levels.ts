@@ -1,203 +1,37 @@
+import christmasData from './data/christmas.json';
+import diwaliData from './data/diwali.json';
+import durgaPujaData from './data/durga-puja.json';
 import type { LevelDefinition } from '../engine/types';
 import type { WorldId } from '../styles/theme';
 
+const LEVELS_BY_WORLD: Record<WorldId, LevelDefinition[]> = {
+  diwali: diwaliData as unknown as LevelDefinition[],
+  'durga-puja': durgaPujaData as unknown as LevelDefinition[],
+  christmas: christmasData as unknown as LevelDefinition[],
+};
+
 export const LEVELS: LevelDefinition[] = [
-  // Diwali starter levels
-  {
-    id: 'diwali-1',
-    worldId: 'diwali',
-    number: 1,
-    title: 'First Flame',
-    subtitle: 'Tap the mirror to turn the light toward the diya',
-    cols: 5,
-    rows: 5,
-    parMoves: 1,
-    solution: { '3,2': '/' },
-    unlockedByDefault: true,
-    tiles: [
-      { col: 0, row: 2, kind: 'emitter', direction: 'right', locked: true },
-      { col: 3, row: 2, kind: 'mirror', orientation: '\\' },
-      { col: 3, row: 0, kind: 'receiver', locked: true },
-    ],
-  },
-  {
-    id: 'diwali-2',
-    worldId: 'diwali',
-    number: 2,
-    title: 'Courtyard Turn',
-    subtitle: 'Two mirrors frame the threshold',
-    cols: 5,
-    rows: 5,
-    parMoves: 2,
-    solution: { '2,4': '/', '2,1': '/' },
-    unlockedByDefault: false,
-    tiles: [
-      { col: 0, row: 4, kind: 'emitter', direction: 'right', locked: true },
-      { col: 2, row: 4, kind: 'mirror', orientation: '\\' },
-      { col: 2, row: 1, kind: 'mirror', orientation: '\\' },
-      { col: 4, row: 1, kind: 'receiver', locked: true },
-    ],
-  },
-  {
-    id: 'diwali-3',
-    worldId: 'diwali',
-    number: 3,
-    title: 'Rangoli Gate',
-    subtitle: 'Guide the flame through the lower arch',
-    cols: 5,
-    rows: 5,
-    parMoves: 2,
-    solution: { '0,3': '\\', '4,3': '/' },
-    unlockedByDefault: false,
-    tiles: [
-      { col: 0, row: 0, kind: 'emitter', direction: 'down', locked: true },
-      { col: 0, row: 3, kind: 'mirror', orientation: '/' },
-      { col: 4, row: 3, kind: 'mirror', orientation: '\\' },
-      { col: 4, row: 0, kind: 'receiver', locked: true },
-    ],
-  },
-  {
-    id: 'test-beam-1',
-    worldId: 'diwali',
-    number: 4,
-    title: 'Beam Lab',
-    subtitle: 'Test level · Flame, walls, mirrors & 2 targets',
-    cols: 6,
-    rows: 6,
-    parMoves: 3,
-    solution: { '2,1': '\\', '2,4': '\\', '4,4': '/' },
-    unlockedByDefault: true,
-    tiles: [
-      { col: 0, row: 1, kind: 'emitter', direction: 'right', locked: true },
-      { col: 2, row: 0, kind: 'wall', locked: true },
-      { col: 3, row: 1, kind: 'wall', locked: true },
-      { col: 3, row: 2, kind: 'wall', locked: true },
-      { col: 0, row: 4, kind: 'wall', locked: true },
-      { col: 5, row: 3, kind: 'wall', locked: true },
-      { col: 2, row: 1, kind: 'mirror', orientation: '/' },
-      { col: 2, row: 4, kind: 'mirror', orientation: '/' },
-      { col: 4, row: 4, kind: 'mirror', orientation: '\\' },
-      { col: 2, row: 3, kind: 'receiver', locked: true },
-      { col: 4, row: 1, kind: 'receiver', locked: true },
-    ],
-  },
-
-  // Durga Puja starter levels
-  {
-    id: 'durga-puja-1',
-    worldId: 'durga-puja',
-    number: 1,
-    title: 'Morning Conch',
-    subtitle: 'Align the reflector to awaken the lamp',
-    cols: 5,
-    rows: 5,
-    parMoves: 1,
-    solution: { '1,3': '\\' },
-    unlockedByDefault: true,
-    tiles: [
-      { col: 1, row: 0, kind: 'emitter', direction: 'down', locked: true },
-      { col: 1, row: 3, kind: 'mirror', orientation: '/' },
-      { col: 4, row: 3, kind: 'receiver', locked: true },
-    ],
-  },
-  {
-    id: 'durga-puja-2',
-    worldId: 'durga-puja',
-    number: 2,
-    title: 'Alpona Arc',
-    subtitle: 'Curve the golden beam around the courtyard',
-    cols: 5,
-    rows: 5,
-    parMoves: 2,
-    solution: { '1,1': '/', '1,4': '\\' },
-    unlockedByDefault: false,
-    tiles: [
-      { col: 4, row: 1, kind: 'emitter', direction: 'left', locked: true },
-      { col: 1, row: 1, kind: 'mirror', orientation: '\\' },
-      { col: 1, row: 4, kind: 'mirror', orientation: '/' },
-      { col: 4, row: 4, kind: 'receiver', locked: true },
-    ],
-  },
-  {
-    id: 'durga-puja-3',
-    worldId: 'durga-puja',
-    number: 3,
-    title: 'Pandal Lanterns',
-    subtitle: 'Turn the rising light toward the shrine',
-    cols: 5,
-    rows: 5,
-    parMoves: 1,
-    solution: { '2,1': '\\' },
-    unlockedByDefault: false,
-    tiles: [
-      { col: 2, row: 4, kind: 'emitter', direction: 'up', locked: true },
-      { col: 2, row: 1, kind: 'mirror', orientation: '/' },
-      { col: 0, row: 1, kind: 'receiver', locked: true },
-    ],
-  },
-
-  // Christmas starter levels
-  {
-    id: 'christmas-1',
-    worldId: 'christmas',
-    number: 1,
-    title: 'Silent Star',
-    subtitle: 'Guide the starlight to the evergreen lantern',
-    cols: 5,
-    rows: 5,
-    parMoves: 1,
-    solution: { '1,2': '/' },
-    unlockedByDefault: true,
-    tiles: [
-      { col: 4, row: 2, kind: 'emitter', direction: 'left', locked: true },
-      { col: 1, row: 2, kind: 'mirror', orientation: '\\' },
-      { col: 1, row: 4, kind: 'receiver', locked: true },
-    ],
-  },
-  {
-    id: 'christmas-2',
-    worldId: 'christmas',
-    number: 2,
-    title: 'Window Glow',
-    subtitle: 'Carry winter starlight across two frosted panes',
-    cols: 5,
-    rows: 5,
-    parMoves: 2,
-    solution: { '3,1': '\\', '3,4': '/' },
-    unlockedByDefault: false,
-    tiles: [
-      { col: 0, row: 1, kind: 'emitter', direction: 'right', locked: true },
-      { col: 3, row: 1, kind: 'mirror', orientation: '/' },
-      { col: 3, row: 4, kind: 'mirror', orientation: '\\' },
-      { col: 0, row: 4, kind: 'receiver', locked: true },
-    ],
-  },
-  {
-    id: 'christmas-3',
-    worldId: 'christmas',
-    number: 3,
-    title: 'Pine Hearth',
-    subtitle: 'Redirect the lantern through the quiet hall',
-    cols: 5,
-    rows: 5,
-    parMoves: 2,
-    solution: { '3,2': '/', '1,2': '/' },
-    unlockedByDefault: false,
-    tiles: [
-      { col: 3, row: 0, kind: 'emitter', direction: 'down', locked: true },
-      { col: 3, row: 2, kind: 'mirror', orientation: '\\' },
-      { col: 1, row: 2, kind: 'mirror', orientation: '\\' },
-      { col: 1, row: 4, kind: 'receiver', locked: true },
-    ],
-  },
+  ...LEVELS_BY_WORLD.diwali,
+  ...LEVELS_BY_WORLD['durga-puja'],
+  ...LEVELS_BY_WORLD.christmas,
 ];
 
 export function getLevelsForWorld(worldId: WorldId): LevelDefinition[] {
-  return LEVELS.filter((level) => level.worldId === worldId).sort(
-    (a, b) => a.number - b.number,
-  );
+  const list = LEVELS_BY_WORLD[worldId] ?? [];
+  return [...list].sort((a, b) => a.number - b.number);
 }
 
 export function getLevelById(levelId: string): LevelDefinition | undefined {
   return LEVELS.find((level) => level.id === levelId);
+}
+
+export function getNextLevelInWorld(
+  level: LevelDefinition,
+): LevelDefinition | undefined {
+  const list = getLevelsForWorld(level.worldId);
+  const idx = list.findIndex((item) => item.id === level.id);
+  if (idx === -1 || idx >= list.length - 1) {
+    return undefined;
+  }
+  return list[idx + 1];
 }

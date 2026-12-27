@@ -5,7 +5,12 @@ import type { CanvasBoardState } from './engine/canvasRenderer';
 import { toggleMirrorOrientation, traceLightPath } from './engine/lightPath';
 import { getBackScreen, getBodyGameState } from './engine/navigation';
 import { calculateStarRating, findHintTile } from './engine/scoring';
-import { clearProgress, loadProgress, saveProgress } from './engine/storage';
+import {
+  clearProgress,
+  loadProgress,
+  recordLevelCompletion,
+  saveProgress,
+} from './engine/storage';
 import type {
   GridCoord,
   LevelDefinition,
@@ -13,7 +18,11 @@ import type {
   ScreenId,
   TileConfig,
 } from './engine/types';
-import { getLevelById, getLevelsForWorld } from './levels/levels';
+import {
+  getLevelById,
+  getLevelsForWorld,
+  getNextLevelInWorld,
+} from './levels/levels';
 import { LevelSelectScreen } from './screens/LevelSelectScreen';
 import { PlayScreen } from './screens/PlayScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
@@ -302,32 +311,16 @@ export default function App() {
       setEarnedStars(stars);
       setLevelComplete(true);
 
-      setProgress((prev) => {
-        const completedLevelIds = prev.completedLevelIds.includes(
+      const nextLevel = getNextLevelInWorld(activeLevel);
+      setProgress((prev) =>
+        recordLevelCompletion(
+          prev,
           activeLevel.id,
-        )
-          ? prev.completedLevelIds
-          : [...prev.completedLevelIds, activeLevel.id];
-
-        const prevStars = prev.bestStarsByLevel[activeLevel.id] ?? 0;
-        const prevBestMoves = prev.bestMovesByLevel[activeLevel.id];
-
-        return {
-          ...prev,
-          completedLevelIds,
-          bestStarsByLevel: {
-            ...prev.bestStarsByLevel,
-            [activeLevel.id]: Math.max(prevStars, stars),
-          },
-          bestMovesByLevel: {
-            ...prev.bestMovesByLevel,
-            [activeLevel.id]:
-              prevBestMoves !== undefined
-                ? Math.min(prevBestMoves, moves)
-                : moves,
-          },
-        };
-      });
+          stars,
+          moves,
+          nextLevel?.id,
+        ),
+      );
     }
   }, [
     screen,
@@ -458,6 +451,7 @@ export default function App() {
           activeWorldId={worldId}
           theme={theme}
           completedLevelIds={progress.completedLevelIds}
+          bestStarsByLevel={progress.bestStarsByLevel}
           muted={progress.muted}
           onSelectWorld={handleSelectWorld}
           onBack={handleBack}
@@ -471,6 +465,7 @@ export default function App() {
           levels={worldLevels}
           theme={theme}
           completedLevelIds={progress.completedLevelIds}
+          unlockedLevelIds={progress.unlockedLevelIds}
           bestStarsByLevel={progress.bestStarsByLevel}
           muted={progress.muted}
           onSelectLevel={handleSelectLevel}

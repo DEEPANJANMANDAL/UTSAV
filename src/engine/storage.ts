@@ -1,19 +1,29 @@
 import { WORLD_ORDER, type WorldId } from '../styles/theme';
 import type { SavedProgress } from './types';
 
-const STORAGE_KEY = 'utsav_path_of_light_progress_v1';
+export const PROGRESS_STORAGE_KEY = 'utsav_path_of_light_progress_v1';
 
 export const DEFAULT_PROGRESS: SavedProgress = {
   muted: false,
   reducedMotion: false,
   lastWorldId: 'diwali',
   completedLevelIds: [],
+  unlockedLevelIds: [],
   bestStarsByLevel: {},
   bestMovesByLevel: {},
 };
 
 function isValidWorldId(value: unknown): value is WorldId {
   return typeof value === 'string' && WORLD_ORDER.includes(value as WorldId);
+}
+
+function sanitizeStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return Array.from(
+    new Set(value.filter((id): id is string => typeof id === 'string')),
+  );
 }
 
 function sanitizeNumberRecord(value: unknown): Record<string, number> {
@@ -29,22 +39,67 @@ function sanitizeNumberRecord(value: unknown): Record<string, number> {
   return result;
 }
 
+export function createEmptyProgress(): SavedProgress {
+  return {
+    muted: DEFAULT_PROGRESS.muted,
+    reducedMotion: DEFAULT_PROGRESS.reducedMotion,
+    lastWorldId: DEFAULT_PROGRESS.lastWorldId,
+    completedLevelIds: [],
+    unlockedLevelIds: [],
+    bestStarsByLevel: {},
+    bestMovesByLevel: {},
+  };
+}
+
+export function recordLevelCompletion(
+  prev: SavedProgress,
+  levelId: string,
+  stars: number,
+  moves: number,
+  nextLevelId?: string,
+): SavedProgress {
+  const safeStars = Math.max(1, Math.min(3, Math.round(stars)));
+  const safeMoves = Math.max(1, Math.round(moves));
+
+  const completedLevelIds = prev.completedLevelIds.includes(levelId)
+    ? prev.completedLevelIds
+    : [...prev.completedLevelIds, levelId];
+
+  const unlockedSet = new Set(prev.unlockedLevelIds);
+  unlockedSet.add(levelId);
+  if (nextLevelId) {
+    unlockedSet.add(nextLevelId);
+  }
+
+  const prevStars = prev.bestStarsByLevel[levelId] ?? 0;
+  const prevBestMoves = prev.bestMovesByLevel[levelId];
+
+  return {
+    ...prev,
+    completedLevelIds,
+    unlockedLevelIds: Array.from(unlockedSet),
+    bestStarsByLevel: {
+      ...prev.bestStarsByLevel,
+      [levelId]: Math.max(prevStars, safeStars),
+    },
+    bestMovesByLevel: {
+      ...prev.bestMovesByLevel,
+      [levelId]:
+        prevBestMoves !== undefined
+          ? Math.min(prevBestMoves, safeMoves)
+          : safeMoves,
+    },
+  };
+}
+
 export function loadProgress(): SavedProgress {
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
-      return {
-        ...DEFAULT_PROGRESS,
-        bestStarsByLevel: {},
-        bestMovesByLevel: {},
-      };
+      return createEmptyProgress();
     }
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
     if (!raw) {
-      return {
-        ...DEFAULT_PROGRESS,
-        bestStarsByLevel: {},
-        bestMovesByLevel: {},
-      };
+      return createEmptyProgress();
     }
     const parsed = JSON.parse(raw) as Partial<SavedProgress>;
     return {
@@ -53,20 +108,13 @@ export function loadProgress(): SavedProgress {
       lastWorldId: isValidWorldId(parsed.lastWorldId)
         ? parsed.lastWorldId
         : DEFAULT_PROGRESS.lastWorldId,
-      completedLevelIds: Array.isArray(parsed.completedLevelIds)
-        ? parsed.completedLevelIds.filter(
-            (id): id is string => typeof id === 'string',
-          )
-        : [],
+      completedLevelIds: sanitizeStringArray(parsed.completedLevelIds),
+      unlockedLevelIds: sanitizeStringArray(parsed.unlockedLevelIds),
       bestStarsByLevel: sanitizeNumberRecord(parsed.bestStarsByLevel),
       bestMovesByLevel: sanitizeNumberRecord(parsed.bestMovesByLevel),
     };
   } catch {
-    return {
-      ...DEFAULT_PROGRESS,
-      bestStarsByLevel: {},
-      bestMovesByLevel: {},
-    };
+    return createEmptyProgress();
   }
 }
 
@@ -75,7 +123,7 @@ export function saveProgress(progress: SavedProgress): void {
     if (typeof window === 'undefined' || !window.localStorage) {
       return;
     }
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
   } catch {
     // Ignore storage quota or private browsing errors
   }
@@ -84,15 +132,10 @@ export function saveProgress(progress: SavedProgress): void {
 export function clearProgress(): SavedProgress {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(PROGRESS_STORAGE_KEY);
     }
   } catch {
     // Ignore storage errors
   }
-  return {
-    ...DEFAULT_PROGRESS,
-    completedLevelIds: [],
-    bestStarsByLevel: {},
-    bestMovesByLevel: {},
-  };
+  return createEmptyProgress();
 }

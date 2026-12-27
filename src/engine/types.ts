@@ -51,6 +51,7 @@ export interface SavedProgress {
   reducedMotion: boolean;
   lastWorldId: WorldId;
   completedLevelIds: string[];
+  unlockedLevelIds: string[];
   bestStarsByLevel: Record<string, number>;
   bestMovesByLevel: Record<string, number>;
 }

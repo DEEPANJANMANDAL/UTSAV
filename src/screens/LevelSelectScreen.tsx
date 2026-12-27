@@ -2,7 +2,7 @@ import { Lock, Play } from 'lucide-react';
 import { StarRatingRow } from '../components/StarRatingRow';
 import { TopBar } from '../components/TopBar';
 import { WorldGlyph } from '../components/WorldGlyph';
-import { isLevelUnlocked } from '../engine/navigation';
+import { isLevelUnlocked, sumStarsForWorld } from '../engine/navigation';
 import type { LevelDefinition } from '../engine/types';
 import { getWorldInfo } from '../levels/worlds';
 import type { WorldId, WorldTheme } from '../styles/theme';
@@ -12,6 +12,7 @@ interface LevelSelectScreenProps {
   levels: LevelDefinition[];
   theme: WorldTheme;
   completedLevelIds: readonly string[];
+  unlockedLevelIds: readonly string[];
   bestStarsByLevel: Record<string, number>;
   muted: boolean;
   onSelectLevel: (level: LevelDefinition) => void;
@@ -24,6 +25,7 @@ export function LevelSelectScreen({
   levels,
   theme,
   completedLevelIds,
+  unlockedLevelIds,
   bestStarsByLevel,
   muted,
   onSelectLevel,
@@ -31,6 +33,7 @@ export function LevelSelectScreen({
   onToggleMute,
 }: LevelSelectScreenProps) {
   const world = getWorldInfo(worldId);
+  const starTotals = sumStarsForWorld(levels, bestStarsByLevel);
 
   return (
     <main className="relative z-10 flex h-full w-full flex-col">
@@ -63,14 +66,22 @@ export function LevelSelectScreen({
               className="mt-1 text-xs tabular-nums"
               style={{ color: theme.textMuted }}
             >
-              {levels.length} stages · Select a lit stage to begin
+              {levels.length} stages ·{' '}
+              <span style={{ color: theme.accent }}>
+                {starTotals.earned}/{starTotals.max} stars
+              </span>
             </p>
           </div>
         </div>
 
         <div className="flex flex-col gap-3">
           {levels.map((level) => {
-            const unlocked = isLevelUnlocked(level, levels, completedLevelIds);
+            const unlocked = isLevelUnlocked(
+              level,
+              levels,
+              completedLevelIds,
+              unlockedLevelIds,
+            );
             const completed = completedLevelIds.includes(level.id);
             const stars = bestStarsByLevel[level.id] ?? (completed ? 1 : 0);
 

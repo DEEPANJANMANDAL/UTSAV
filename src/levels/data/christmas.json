@@ -1,0 +1,55 @@
+[
+  {
+    "id": "christmas-1",
+    "worldId": "christmas",
+    "number": 1,
+    "title": "Silent Star",
+    "subtitle": "Guide the starlight to the evergreen lantern",
+    "cols": 5,
+    "rows": 5,
+    "parMoves": 1,
+    "solution": { "1,2": "/" },
+    "unlockedByDefault": true,
+    "tiles": [
+      { "col": 4, "row": 2, "kind": "emitter", "direction": "left", "locked": true },
+      { "col": 1, "row": 2, "kind": "mirror", "orientation": "\\" },
+      { "col": 1, "row": 4, "kind": "receiver", "locked": true }
+    ]
+  },
+  {
+    "id": "christmas-2",
+    "worldId": "christmas",
+    "number": 2,
+    "title": "Window Glow",
+    "subtitle": "Carry winter starlight across two frosted panes",
+    "cols": 5,
+    "rows": 5,
+    "parMoves": 2,
+    "solution": { "3,1": "\\", "3,4": "/" },
+    "unlockedByDefault": false,
+    "tiles": [
+      { "col": 0, "row": 1, "kind": "emitter", "direction": "right", "locked": true },
+      { "col": 3, "row": 1, "kind": "mirror", "orientation": "/" },
+      { "col": 3, "row": 4, "kind": "mirror", "orientation": "\\" },
+      { "col": 0, "row": 4, "kind": "receiver", "locked": true }
+    ]
+  },
+  {
+    "id": "christmas-3",
+    "worldId": "christmas",
+    "number": 3,
+    "title": "Pine Hearth",
+    "subtitle": "Redirect the lantern through the quiet hall",
+    "cols": 5,
+    "rows": 5,
+    "parMoves": 2,
+    "solution": { "3,2": "/", "1,2": "/" },
+    "unlockedByDefault": false,
+    "tiles": [
+      { "col": 3, "row": 0, "kind": "emitter", "direction": "down", "locked": true },
+      { "col": 3, "row": 2, "kind": "mirror", "orientation": "\\" },
+      { "col": 1, "row": 2, "kind": "mirror", "orientation": "\\" },
+      { "col": 1, "row": 4, "kind": "receiver", "locked": true }
+    ]
+  }
+]

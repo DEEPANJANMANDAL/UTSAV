@@ -1,6 +1,9 @@
 import { TopBar } from '../components/TopBar';
 import { WorldGlyph } from '../components/WorldGlyph';
-import { countCompletedInWorld } from '../engine/navigation';
+import {
+  countCompletedInWorld,
+  sumStarsForWorld,
+} from '../engine/navigation';
 import { getLevelsForWorld } from '../levels/levels';
 import { getWorldsList } from '../levels/worlds';
 import { getWorldTheme, type WorldId, type WorldTheme } from '../styles/theme';
@@ -9,6 +12,7 @@ interface WorldSelectScreenProps {
   activeWorldId: WorldId;
   theme: WorldTheme;
   completedLevelIds: readonly string[];
+  bestStarsByLevel: Record<string, number>;
   muted: boolean;
   onSelectWorld: (worldId: WorldId) => void;
   onBack: () => void;
@@ -19,6 +23,7 @@ export function WorldSelectScreen({
   activeWorldId,
   theme,
   completedLevelIds,
+  bestStarsByLevel,
   muted,
   onSelectWorld,
   onBack,
@@ -47,6 +52,7 @@ export function WorldSelectScreen({
               worldLevels,
               completedLevelIds,
             );
+            const stars = sumStarsForWorld(worldLevels, bestStarsByLevel);
             const isSelected = world.id === activeWorldId;
 
             return (
@@ -112,7 +118,10 @@ export function WorldSelectScreen({
                   }}
                 >
                   <span>
-                    {completed}/{worldLevels.length} completed
+                    {completed}/{worldLevels.length} stages ·{' '}
+                    <span style={{ color: worldTheme.accent }}>
+                      {stars.earned}/{stars.max} stars
+                    </span>
                   </span>
                   <span style={{ color: worldTheme.textPrimary }}>Enter</span>
                 </div>

@@ -1,0 +1,54 @@
+[
+  {
+    "id": "durga-puja-1",
+    "worldId": "durga-puja",
+    "number": 1,
+    "title": "Morning Conch",
+    "subtitle": "Align the reflector to awaken the lamp",
+    "cols": 5,
+    "rows": 5,
+    "parMoves": 1,
+    "solution": { "1,3": "\\" },
+    "unlockedByDefault": true,
+    "tiles": [
+      { "col": 1, "row": 0, "kind": "emitter", "direction": "down", "locked": true },
+      { "col": 1, "row": 3, "kind": "mirror", "orientation": "/" },
+      { "col": 4, "row": 3, "kind": "receiver", "locked": true }
+    ]
+  },
+  {
+    "id": "durga-puja-2",
+    "worldId": "durga-puja",
+    "number": 2,
+    "title": "Alpona Arc",
+    "subtitle": "Curve the golden beam around the courtyard",
+    "cols": 5,
+    "rows": 5,
+    "parMoves": 2,
+    "solution": { "1,1": "/", "1,4": "\\" },
+    "unlockedByDefault": false,
+    "tiles": [
+      { "col": 4, "row": 1, "kind": "emitter", "direction": "left", "locked": true },
+      { "col": 1, "row": 1, "kind": "mirror", "orientation": "\\" },
+      { "col": 1, "row": 4, "kind": "mirror", "orientation": "/" },
+      { "col": 4, "row": 4, "kind": "receiver", "locked": true }
+    ]
+  },
+  {
+    "id": "durga-puja-3",
+    "worldId": "durga-puja",
+    "number": 3,
+    "title": "Pandal Lanterns",
+    "subtitle": "Turn the rising light toward the shrine",
+    "cols": 5,
+    "rows": 5,
+    "parMoves": 1,
+    "solution": { "2,1": "\\" },
+    "unlockedByDefault": false,
+    "tiles": [
+      { "col": 2, "row": 4, "kind": "emitter", "direction": "up", "locked": true },
+      { "col": 2, "row": 1, "kind": "mirror", "orientation": "/" },
+      { "col": 0, "row": 1, "kind": "receiver", "locked": true }
+    ]
+  }
+]
