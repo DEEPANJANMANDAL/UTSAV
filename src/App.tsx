@@ -6,6 +6,7 @@ import {
   getDhakBeatState,
   levelHasGates,
 } from './engine/dhakBeat';
+import { getDailyPuzzle } from './engine/lobby';
 import { toggleMirrorOrientation, traceLightPath } from './engine/lightPath';
 import { getBackScreen, getBodyGameState } from './engine/navigation';
 import { calculateStarRating, findHintTile } from './engine/scoring';
@@ -32,6 +33,7 @@ import {
   getLevelById,
   getLevelsForWorld,
   getNextLevelInWorld,
+  LEVELS,
 } from './levels/levels';
 import { LevelSelectScreen } from './screens/LevelSelectScreen';
 import { PlayScreen } from './screens/PlayScreen';
@@ -653,6 +655,13 @@ export default function App() {
     handleBack,
   ]);
 
+  const dailyPuzzle = useMemo(() => getDailyPuzzle(LEVELS), []);
+
+  const handleStartDaily = useCallback(() => {
+    audioManager.playWorldChime();
+    loadLevel(dailyPuzzle.level);
+  }, [dailyPuzzle.level, loadLevel]);
+
   const hasNextLevel = useMemo(() => {
     const idx = worldLevels.findIndex((l) => l.id === activeLevel.id);
     return idx >= 0 && idx < worldLevels.length - 1;
@@ -676,9 +685,13 @@ export default function App() {
       {screen === 'title' ? (
         <TitleScreen
           theme={theme}
+          activeWorldId={worldId}
+          progress={progress}
+          dailyPuzzle={dailyPuzzle}
           muted={progress.muted}
-          onStart={handleStart}
-          onOpenWorlds={handleOpenWorlds}
+          reducedMotion={progress.reducedMotion}
+          onSelectWorld={handleSelectWorld}
+          onStartDaily={handleStartDaily}
           onOpenSettings={handleOpenSettings}
           onOpenTutorial={handleStartTutorial}
           onToggleMute={handleToggleMute}
