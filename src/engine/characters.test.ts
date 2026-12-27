@@ -16,12 +16,12 @@ test('all three festival characters exist and map cleanly to each world', () => 
     list.map((c) => c.id),
     [...CHARACTER_ORDER],
   );
-  assert.equal(getCharacterForWorld('diwali').name, 'Mira');
-  assert.equal(getCharacterForWorld('durga-puja').name, 'Dhaki Dada');
-  assert.equal(getCharacterForWorld('christmas').name, 'Pip');
+  assert.equal(getCharacterForWorld('diwali').name, 'Meera');
+  assert.equal(getCharacterForWorld('durga-puja').name, 'Arjun');
+  assert.equal(getCharacterForWorld('christmas').name, 'Clara');
   assert.equal(getCharacterById('mira').role, 'Lamp Keeper');
-  assert.equal(getCharacterById('dhaki-dada').role, 'Drummer');
-  assert.equal(getCharacterById('pip').role, 'Snow Helper');
+  assert.equal(getCharacterById('dhaki-dada').role, 'Dhaki Drummer');
+  assert.equal(getCharacterById('pip').role, 'Glass Artisan');
 });
 
 test('every character has short, non-empty dialogue for idle, happy, and hint moods', () => {

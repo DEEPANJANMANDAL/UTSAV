@@ -367,8 +367,9 @@ export function PlayScreen({
             <FestivalCharacter
               characterId={companion.id}
               mood="hint"
+              variant="avatar"
               reducedMotion={reducedMotion}
-              className="h-11 w-11 shrink-0"
+              className="h-14 w-14 shrink-0"
             />
             <div className="min-w-0 text-left">
               <p
@@ -557,12 +558,13 @@ export function PlayScreen({
               borderColor: theme.accent,
             }}
           >
-            <div className="flex flex-col items-center">
+            <div className="flex flex-col items-center gap-2.5">
               <FestivalCharacter
                 characterId={companion.id}
                 mood="happy"
+                variant="portrait"
                 reducedMotion={reducedMotion}
-                className="h-20 w-20"
+                className="aspect-[3/4] h-36 w-[108px]"
               />
               <h2
                 className="font-display text-2xl font-semibold tracking-wider"

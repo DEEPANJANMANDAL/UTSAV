@@ -20,7 +20,7 @@ export const CHARACTER_ORDER: readonly CharacterId[] = [
 export const CHARACTERS: Record<CharacterId, CharacterProfile> = {
   mira: {
     id: 'mira',
-    name: 'Mira',
+    name: 'Meera',
     role: 'Lamp Keeper',
     worldId: 'diwali',
     dialogue: {
@@ -43,8 +43,8 @@ export const CHARACTERS: Record<CharacterId, CharacterProfile> = {
   },
   'dhaki-dada': {
     id: 'dhaki-dada',
-    name: 'Dhaki Dada',
-    role: 'Drummer',
+    name: 'Arjun',
+    role: 'Dhaki Drummer',
     worldId: 'durga-puja',
     dialogue: {
       idle: [
@@ -66,19 +66,19 @@ export const CHARACTERS: Record<CharacterId, CharacterProfile> = {
   },
   pip: {
     id: 'pip',
-    name: 'Pip',
-    role: 'Snow Helper',
+    name: 'Clara',
+    role: 'Glass Artisan',
     worldId: 'christmas',
     dialogue: {
       idle: [
-        'Snowflakes love a warm beam!',
+        'Each glass lens bends a warm beam.',
         'Red and green make golden yellow.',
         'Match each bauble to its glow.',
       ],
       happy: [
-        'Hooray! Every bauble twinkles!',
+        'Wonderful! Every bauble twinkles!',
         'The village star is shining bright!',
-        'Cozy light across the snow!',
+        'Warm light glows across the snow!',
       ],
       hint: [
         'Peek at the sparkling mirror!',

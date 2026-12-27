@@ -152,13 +152,13 @@ export function TitleScreen({
         </div>
       </header>
 
-      {/* Center hero: interactive animated SVG companion (Mira, Dhaki Dada, Pip) */}
-      <section className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-1.5 py-1 [@media(max-height:660px)]:gap-1">
+      {/* Center hero: large painted companion portrait (Meera, Arjun, Clara) */}
+      <section className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-2 py-1 [@media(max-height:680px)]:gap-1">
         {/* Compact character switcher */}
         <div
           role="tablist"
           aria-label="Festival companions"
-          className="flex items-center gap-1"
+          className="flex items-center gap-2"
         >
           {characters.map((char) => {
             const cTheme = getWorldTheme(char.worldId);
@@ -194,39 +194,40 @@ export function TitleScreen({
           })}
         </div>
 
-        {/* Animated SVG character — tap to cycle short dialogue */}
+        {/* Large 3:4 painted character portrait — tap to cycle short dialogue */}
         <button
           type="button"
           onClick={() => setDialogueIndex((i) => i + 1)}
           aria-label={`Next line from ${featuredCharacter.name}`}
-          className="relative flex flex-col items-center justify-center rounded-full focus-visible:outline-offset-4 active:scale-[0.98]"
+          className="relative flex flex-col items-center justify-center rounded-2xl focus-visible:outline-offset-4 active:scale-[0.985]"
         >
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute h-40 w-40 rounded-full [@media(max-height:660px)]:h-28 [@media(max-height:660px)]:w-28 sm:h-48 sm:w-48"
+            className="pointer-events-none absolute -inset-4 rounded-[32px]"
             style={{
-              background: `radial-gradient(circle, ${featuredTheme.accentSoft} 0%, rgba(0,0,0,0) 72%)`,
+              background: `radial-gradient(ellipse at center, ${featuredTheme.accentSoft} 0%, rgba(0,0,0,0) 70%)`,
             }}
           />
           <FestivalCharacter
             characterId={featuredCharacter.id}
             mood={characterMood}
+            variant="portrait"
             reducedMotion={reducedMotion}
-            className="h-[156px] w-[156px] [@media(max-height:660px)]:h-[116px] [@media(max-height:660px)]:w-[116px] sm:h-[184px] sm:w-[184px]"
+            className="aspect-[3/4] h-[320px] w-[240px] [@media(max-height:700px)]:h-[252px] [@media(max-height:700px)]:w-[189px] [@media(max-height:650px)]:h-[212px] [@media(max-height:650px)]:w-[159px] sm:h-[360px] sm:w-[270px]"
           />
         </button>
 
         {/* Short dialogue speech bubble */}
         <div
           data-testid="character-dialogue"
-          className="relative max-w-[300px] rounded-2xl border px-3.5 py-2 text-center [@media(max-height:660px)]:px-3 [@media(max-height:660px)]:py-1.5"
+          className="relative w-full max-w-[320px] rounded-2xl border px-3.5 py-1.5 text-center [@media(max-height:680px)]:px-3 [@media(max-height:680px)]:py-1"
           style={{
             backgroundColor: theme.surfaceElevated,
             borderColor: featuredTheme.surfaceBorderStrong,
           }}
         >
           <p
-            className="text-xs font-medium leading-snug [@media(max-height:660px)]:text-[11px]"
+            className="text-xs font-medium leading-snug [@media(max-height:680px)]:text-[11px]"
             style={{ color: theme.textPrimary }}
           >
             “{activeDialogue}”
@@ -277,7 +278,7 @@ export function TitleScreen({
       </section>
 
       {/* Bottom lobby deck: 3 world cards side-by-side + Daily Puzzle + 4 utility buttons */}
-      <section className="mx-auto flex w-full max-w-md flex-col gap-2.5">
+      <section className="mx-auto flex w-full max-w-md flex-col gap-2">
         {/* Three World Cards strictly side by side on phone & desktop */}
         <div
           aria-label="Festival worlds"
@@ -306,7 +307,7 @@ export function TitleScreen({
                   onSelectWorld(world.id);
                 }}
                 aria-label={`Open ${world.name} world`}
-                className="relative flex min-h-[124px] flex-col items-center justify-between gap-2 overflow-hidden rounded-2xl border px-2 py-3 text-center transition-transform active:scale-[0.97] [@media(max-height:660px)]:min-h-[112px] [@media(max-height:660px)]:py-2.5 sm:min-h-[144px] sm:p-3.5"
+                className="relative flex min-h-[100px] flex-col items-center justify-between gap-1.5 overflow-hidden rounded-2xl border px-2 py-2.5 text-center transition-transform active:scale-[0.97] [@media(max-height:680px)]:min-h-[88px] [@media(max-height:680px)]:py-2 sm:min-h-[112px] sm:p-3"
                 style={{
                   backgroundColor: worldTheme.surfaceElevated,
                   backgroundImage: `radial-gradient(circle at 50% 24%, ${worldTheme.accentSoft} 0%, rgba(0,0,0,0) 68%)`,
@@ -327,7 +328,7 @@ export function TitleScreen({
                   worldId={world.id}
                   color={worldTheme.accent}
                   secondaryColor={worldTheme.secondaryAccent}
-                  size={36}
+                  size={30}
                 />
 
                 <div className="flex w-full flex-col items-center gap-0.5">
@@ -369,7 +370,7 @@ export function TitleScreen({
             e.currentTarget.blur();
             onStartDaily();
           }}
-          className="flex h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 text-left transition-transform active:scale-[0.985]"
+          className="flex h-12 w-full items-center justify-between gap-3 rounded-2xl border px-3.5 text-left transition-transform active:scale-[0.985]"
           style={{
             backgroundColor: theme.accent,
             borderColor: theme.accent,
@@ -414,7 +415,7 @@ export function TitleScreen({
           <button
             type="button"
             onClick={() => setActiveModal('vault')}
-            className="flex h-14 flex-col items-center justify-center gap-1 rounded-xl border text-[11px] font-semibold tracking-wide transition-transform active:scale-95"
+            className="flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold tracking-wide transition-transform active:scale-95"
             style={{
               backgroundColor: theme.surfaceElevated,
               borderColor: theme.surfaceBorder,
@@ -428,7 +429,7 @@ export function TitleScreen({
           <button
             type="button"
             onClick={() => setActiveModal('stats')}
-            className="flex h-14 flex-col items-center justify-center gap-1 rounded-xl border text-[11px] font-semibold tracking-wide transition-transform active:scale-95"
+            className="flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold tracking-wide transition-transform active:scale-95"
             style={{
               backgroundColor: theme.surfaceElevated,
               borderColor: theme.surfaceBorder,
@@ -445,7 +446,7 @@ export function TitleScreen({
               e.currentTarget.blur();
               onOpenTutorial();
             }}
-            className="flex h-14 flex-col items-center justify-center gap-1 rounded-xl border text-[11px] font-semibold tracking-wide transition-transform active:scale-95"
+            className="flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold tracking-wide transition-transform active:scale-95"
             style={{
               backgroundColor: theme.surfaceElevated,
               borderColor: theme.surfaceBorder,
@@ -462,7 +463,7 @@ export function TitleScreen({
               e.currentTarget.blur();
               onOpenSettings();
             }}
-            className="flex h-14 flex-col items-center justify-center gap-1 rounded-xl border text-[11px] font-semibold tracking-wide transition-transform active:scale-95"
+            className="flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold tracking-wide transition-transform active:scale-95"
             style={{
               backgroundColor: theme.surfaceElevated,
               borderColor: theme.surfaceBorder,
