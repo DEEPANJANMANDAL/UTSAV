@@ -1,6 +1,8 @@
 import type {
   BeamSegment,
   Direction,
+  GridCoord,
+  LightColor,
   MirrorOrientation,
   TileConfig,
   TraceOptions,
@@ -52,6 +54,47 @@ export function toggleMirrorOrientation(
   return current === '/' ? '\\' : '/';
 }
 
+/**
+ * Additive festive light mixing: red + green combine into yellow.
+ */
+export function combineLightColors(
+  colors: ReadonlySet<LightColor>,
+): LightColor {
+  const hasRed = colors.has('red');
+  const hasGreen = colors.has('green');
+  const hasYellow = colors.has('yellow');
+  if (hasYellow || (hasRed && hasGreen)) {
+    return 'yellow';
+  }
+  if (hasRed) {
+    return 'red';
+  }
+  if (hasGreen) {
+    return 'green';
+  }
+  return 'white';
+}
+
+export function receiverMatchesColor(
+  required: LightColor | undefined,
+  colors: ReadonlySet<LightColor>,
+): boolean {
+  if (colors.size === 0) return false;
+  if (!required || required === 'white') {
+    return true;
+  }
+  const hasRed = colors.has('red');
+  const hasGreen = colors.has('green');
+  const hasYellow = colors.has('yellow');
+  if (required === 'red') {
+    return hasRed && !hasGreen && !hasYellow;
+  }
+  if (required === 'green') {
+    return hasGreen && !hasRed && !hasYellow;
+  }
+  return hasYellow || (hasRed && hasGreen);
+}
+
 export function traceLightPath(
   cols: number,
   rows: number,
@@ -62,6 +105,7 @@ export function traceLightPath(
   const gateOpen = options.gateOpen ?? true;
   const tileMap = new Map<string, TileConfig>();
   const receiverKeys = new Set<string>();
+  const receiverMap = new Map<string, TileConfig>();
   const emitters: TileConfig[] = [];
 
   for (const tile of tiles) {
@@ -69,24 +113,35 @@ export function traceLightPath(
     tileMap.set(key, tile);
     if (tile.kind === 'receiver') {
       receiverKeys.add(key);
+      receiverMap.set(key, tile);
     } else if (tile.kind === 'emitter' && tile.direction) {
       emitters.push(tile);
     }
   }
 
   const segments: BeamSegment[] = [];
-  const litReceivers = new Set<string>();
+  const tileColors = new Map<string, Set<LightColor>>();
   let loopDetected = false;
   let blockedByGate = false;
 
+  const recordTileColor = (key: string, color: LightColor) => {
+    let set = tileColors.get(key);
+    if (!set) {
+      set = new Set<LightColor>();
+      tileColors.set(key, set);
+    }
+    set.add(color);
+  };
+
   for (const emitter of emitters) {
     let dir: Direction = emitter.direction ?? 'right';
+    let color: LightColor = emitter.color ?? 'white';
     let col = emitter.col;
     let row = emitter.row;
     const visited = new Set<string>();
 
     for (let step = 0; step < maxSteps; step += 1) {
-      const stateKey = `${col},${row},${dir}`;
+      const stateKey = `${col},${row},${dir},${color}`;
       if (visited.has(stateKey)) {
         loopDetected = true;
         break;
@@ -102,6 +157,7 @@ export function traceLightPath(
         segments.push({
           from: { col, row },
           to: { col: col + dc * 0.5, row: row + dr * 0.5 },
+          color,
           exitsBoard: true,
         });
         break;
@@ -115,6 +171,7 @@ export function traceLightPath(
         segments.push({
           from: { col, row },
           to: { col: col + dc * 0.56, row: row + dr * 0.56 },
+          color,
           hitWall: true,
         });
         break;
@@ -126,6 +183,7 @@ export function traceLightPath(
         segments.push({
           from: { col, row },
           to: { col: col + dc * 0.58, row: row + dr * 0.58 },
+          color,
           hitGate: true,
         });
         break;
@@ -134,17 +192,25 @@ export function traceLightPath(
       segments.push({
         from: { col, row },
         to: { col: nextCol, row: nextRow },
+        color,
       });
 
       col = nextCol;
       row = nextRow;
+      recordTileColor(nextKey, color);
 
       if (!nextTile) {
         continue;
       }
-      // Targets are translucent lamps: mark lit and let the beam continue through
+      // Glass ornaments tint passing beams to their colour and let them proceed straight
+      if (nextTile.kind === 'ornament') {
+        if (nextTile.color) {
+          color = nextTile.color;
+        }
+        continue;
+      }
+      // Targets are translucent lamps/baubles: record colour hit and let beam pass through
       if (nextTile.kind === 'receiver') {
-        litReceivers.add(nextKey);
         continue;
       }
       if (nextTile.kind === 'mirror' && nextTile.orientation) {
@@ -155,12 +221,40 @@ export function traceLightPath(
     }
   }
 
+  const litReceivers: string[] = [];
+  const wrongColorReceivers: string[] = [];
+  const receiverColors: Record<string, LightColor> = {};
+
+  for (const key of receiverKeys) {
+    const colors = tileColors.get(key);
+    if (!colors || colors.size === 0) continue;
+    const combined = combineLightColors(colors);
+    receiverColors[key] = combined;
+    const receiver = receiverMap.get(key);
+    if (receiverMatchesColor(receiver?.color, colors)) {
+      litReceivers.push(key);
+    } else {
+      wrongColorReceivers.push(key);
+    }
+  }
+
+  const mixedCoords: GridCoord[] = [];
+  for (const [key, colors] of tileColors.entries()) {
+    if (colors.has('red') && colors.has('green')) {
+      const [cStr, rStr] = key.split(',');
+      mixedCoords.push({ col: Number(cStr), row: Number(rStr) });
+    }
+  }
+
   return {
     segments,
-    litReceivers: Array.from(litReceivers),
+    litReceivers,
+    wrongColorReceivers,
+    receiverColors,
+    mixedCoords,
     totalReceivers: receiverKeys.size,
     allReceiversLit:
-      receiverKeys.size > 0 && litReceivers.size === receiverKeys.size,
+      receiverKeys.size > 0 && litReceivers.length === receiverKeys.size,
     loopDetected,
     blockedByGate,
   };

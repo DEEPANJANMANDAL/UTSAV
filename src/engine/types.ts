@@ -6,7 +6,16 @@ export type BodyGameState = 'title' | 'playing' | 'paused' | 'gameover';
 
 export type Direction = 'up' | 'right' | 'down' | 'left';
 
-export type TileKind = 'empty' | 'emitter' | 'receiver' | 'mirror' | 'wall' | 'gate';
+export type LightColor = 'white' | 'red' | 'green' | 'yellow';
+
+export type TileKind =
+  | 'empty'
+  | 'emitter'
+  | 'receiver'
+  | 'mirror'
+  | 'wall'
+  | 'gate'
+  | 'ornament';
 
 export type MirrorOrientation = '/' | '\\';
 
@@ -21,6 +30,8 @@ export interface TileConfig {
   kind: TileKind;
   direction?: Direction;
   orientation?: MirrorOrientation;
+  color?: LightColor;
+  isTreeStar?: boolean;
   locked?: boolean;
 }
 
@@ -35,6 +46,7 @@ export interface LevelDefinition {
   parMoves: number;
   solution?: Record<string, MirrorOrientation>;
   isSandhiFinale?: boolean;
+  isTreeStarFinale?: boolean;
   unlockedByDefault: boolean;
   tiles: TileConfig[];
 }
@@ -60,6 +72,7 @@ export interface SavedProgress {
 export interface BeamSegment {
   from: GridCoord;
   to: GridCoord;
+  color?: LightColor;
   exitsBoard?: boolean;
   hitWall?: boolean;
   hitGate?: boolean;
@@ -72,6 +85,9 @@ export interface TraceOptions {
 export interface TraceResult {
   segments: BeamSegment[];
   litReceivers: string[];
+  wrongColorReceivers: string[];
+  receiverColors: Record<string, LightColor>;
+  mixedCoords: GridCoord[];
   totalReceivers: number;
   allReceiversLit: boolean;
   loopDetected: boolean;

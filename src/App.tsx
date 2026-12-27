@@ -87,6 +87,7 @@ export default function App() {
   const [earnedStars, setEarnedStars] = useState(0);
   const [beatTimeSeconds, setBeatTimeSeconds] = useState(0);
   const [sandhiProgress, setSandhiProgress] = useState(0);
+  const [treeStarProgress, setTreeStarProgress] = useState(0);
 
   const completionHandledRef = useRef(false);
   const lastBeatIndexRef = useRef(0);
@@ -127,12 +128,15 @@ export default function App() {
       beatPhase: hasGates ? beatState.phase : 0,
       isSandhiFinale: Boolean(activeLevel.isSandhiFinale),
       sandhiProgress,
+      isTreeStarFinale: Boolean(activeLevel.isTreeStarFinale),
+      treeStarProgress,
     };
   }, [
     screen,
     activeLevel.cols,
     activeLevel.rows,
     activeLevel.isSandhiFinale,
+    activeLevel.isTreeStarFinale,
     boardTiles,
     trace,
     levelComplete,
@@ -141,6 +145,7 @@ export default function App() {
     hasGates,
     beatState.phase,
     sandhiProgress,
+    treeStarProgress,
   ]);
 
   // Sync audio mute state
@@ -227,6 +232,29 @@ export default function App() {
     return () => window.cancelAnimationFrame(rafId);
   }, [activeLevel.isSandhiFinale, levelComplete, progress.reducedMotion]);
 
+  // Christmas Tree Star radiance animation on finale completion
+  useEffect(() => {
+    if (!activeLevel.isTreeStarFinale || !levelComplete) {
+      return;
+    }
+    if (progress.reducedMotion) {
+      setTreeStarProgress(1);
+      return;
+    }
+    let rafId = 0;
+    const startTs = performance.now();
+    const durationMs = 1900;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTs) / durationMs);
+      setTreeStarProgress(t);
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(step);
+      }
+    };
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeLevel.isTreeStarFinale, levelComplete, progress.reducedMotion]);
+
   const loadLevel = useCallback((level: LevelDefinition) => {
     completionHandledRef.current = false;
     lastBeatIndexRef.current = 0;
@@ -238,6 +266,7 @@ export default function App() {
     setElapsedSeconds(0);
     setBeatTimeSeconds(0);
     setSandhiProgress(0);
+    setTreeStarProgress(0);
     setHintCoord(null);
     setLevelComplete(false);
     setEarnedStars(0);
@@ -296,6 +325,7 @@ export default function App() {
     setElapsedSeconds(0);
     setBeatTimeSeconds(0);
     setSandhiProgress(0);
+    setTreeStarProgress(0);
     setHintCoord(null);
     setLevelComplete(false);
     setEarnedStars(0);
@@ -384,7 +414,11 @@ export default function App() {
     if (trace.allReceiversLit && moves > 0) {
       completionHandledRef.current = true;
       const stars = calculateStarRating(moves, activeLevel.parMoves);
-      audioManager.playLevelLit();
+      if (activeLevel.isTreeStarFinale) {
+        audioManager.playTreeStarFinale();
+      } else {
+        audioManager.playLevelLit();
+      }
       setHintCoord(null);
       setEarnedStars(stars);
       setLevelComplete(true);
@@ -405,8 +439,7 @@ export default function App() {
     levelComplete,
     trace.allReceiversLit,
     moves,
-    activeLevel.id,
-    activeLevel.parMoves,
+    activeLevel,
   ]);
 
   const handleToggleMute = useCallback(() => {

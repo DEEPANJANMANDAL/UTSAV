@@ -372,12 +372,18 @@ export function PlayScreen({
                 className="font-display text-2xl font-semibold tracking-wider"
                 style={{ color: theme.textPrimary }}
               >
-                {level.isSandhiFinale ? 'Sandhi Puja' : 'Lamp Lit'}
+                {level.isSandhiFinale
+                  ? 'Sandhi Puja'
+                  : level.isTreeStarFinale
+                    ? 'Tree Star Lit'
+                    : 'Lamp Lit'}
               </h2>
               <p className="mt-1 text-xs" style={{ color: theme.accent }}>
                 {level.isSandhiFinale
                   ? `${sandhiLitCount}/108 lamps lit`
-                  : `${world.name} · ${level.title}`}
+                  : level.isTreeStarFinale
+                    ? 'The snowy village glows golden'
+                    : `${world.name} · ${level.title}`}
               </p>
             </div>
 

@@ -135,6 +135,29 @@ class AudioManager {
     osc.start(now);
     osc.stop(now + 0.26);
   }
+
+  playTreeStarFinale(): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const notes = [587.33, 739.99, 880, 1174.66, 1479.98];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const start = now + idx * 0.085;
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.055, start + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.95);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 1.0);
+    });
+  }
 }
 
 export const audioManager = new AudioManager();

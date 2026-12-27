@@ -1,6 +1,12 @@
 import type { WorldTheme } from '../styles/theme';
 import { tileKey } from './lightPath';
-import type { Direction, GridCoord, TileConfig, TraceResult } from './types';
+import type {
+  Direction,
+  GridCoord,
+  LightColor,
+  TileConfig,
+  TraceResult,
+} from './types';
 
 export interface BoardLayout {
   originX: number;
@@ -23,6 +29,112 @@ export interface CanvasBoardState {
   beatPhase?: number;
   isSandhiFinale?: boolean;
   sandhiProgress?: number;
+  isTreeStarFinale?: boolean;
+  treeStarProgress?: number;
+}
+
+function getLightPalette(
+  color: LightColor | undefined,
+  theme: WorldTheme,
+): { core: string; glow: string; solid: string; dark: string } {
+  switch (color) {
+    case 'red':
+      return {
+        core: '#FFE4E6',
+        glow: 'rgba(255, 78, 92, 0.78)',
+        solid: '#FF5A63',
+        dark: '#6E1D24',
+      };
+    case 'green':
+      return {
+        core: '#DCFCE7',
+        glow: 'rgba(52, 211, 153, 0.78)',
+        solid: '#34D399',
+        dark: '#144D38',
+      };
+    case 'yellow':
+      return {
+        core: '#FEFCE8',
+        glow: 'rgba(250, 204, 21, 0.85)',
+        solid: '#FACC15',
+        dark: '#6B5312',
+      };
+    default:
+      return {
+        core: theme.beamCore,
+        glow: theme.beamGlow,
+        solid: theme.receiverLitColor,
+        dark: theme.receiverColor,
+      };
+  }
+}
+
+function drawColorGlyph(
+  ctx: CanvasRenderingContext2D,
+  color: LightColor | undefined,
+  radius: number,
+  strokeStyle: string,
+): void {
+  ctx.save();
+  ctx.strokeStyle = strokeStyle;
+  ctx.fillStyle = strokeStyle;
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const r = radius * 0.45;
+  if (color === 'red') {
+    // Crisp ruby diamond emblem (non-hue-only cue)
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.lineTo(r * 0.82, 0);
+    ctx.lineTo(0, r);
+    ctx.lineTo(-r * 0.82, 0);
+    ctx.closePath();
+    ctx.stroke();
+  } else if (color === 'green') {
+    // Evergreen holly chevron
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.9);
+    ctx.lineTo(r * 0.85, r * 0.45);
+    ctx.lineTo(0, r * 0.95);
+    ctx.lineTo(-r * 0.85, r * 0.45);
+    ctx.closePath();
+    ctx.moveTo(0, -r * 0.9);
+    ctx.lineTo(0, r * 0.95);
+    ctx.stroke();
+  } else if (color === 'yellow') {
+    // Golden 4-point sparkle
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.1);
+    ctx.lineTo(r * 0.32, -r * 0.32);
+    ctx.lineTo(r * 1.1, 0);
+    ctx.lineTo(r * 0.32, r * 0.32);
+    ctx.lineTo(0, r * 1.1);
+    ctx.lineTo(-r * 0.32, r * 0.32);
+    ctx.lineTo(-r * 1.1, 0);
+    ctx.lineTo(-r * 0.32, -r * 0.32);
+    ctx.closePath();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawStarPolygon(
+  ctx: CanvasRenderingContext2D,
+  outerR: number,
+  innerR: number,
+  points = 5,
+): void {
+  ctx.beginPath();
+  for (let i = 0; i < points * 2; i += 1) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = (i * Math.PI) / points - Math.PI / 2;
+    const x = Math.cos(angle) * r;
+    const y = Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
 }
 
 interface AmbientParticle {
@@ -281,42 +393,56 @@ function drawBoard(
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Wide outer atmospheric halo
-    ctx.strokeStyle = theme.beamGlow;
-    ctx.lineWidth = Math.max(10, tileSize * 0.22) * pulse;
-    ctx.globalAlpha = 0.34 * pulseAlpha;
-    ctx.beginPath();
+    // Render each beam segment in its true light colour (grouped cleanly per segment)
+    const outerWidth = Math.max(10, tileSize * 0.22) * pulse;
+    const coreWidth = Math.max(2.6, tileSize * 0.055);
     for (const seg of board.trace.segments) {
+      const pal = getLightPalette(seg.color, theme);
       const fx = originX + (seg.from.col + 0.5) * tileSize;
       const fy = originY + (seg.from.row + 0.5) * tileSize;
       const tx = originX + (seg.to.col + 0.5) * tileSize;
       const ty = originY + (seg.to.row + 0.5) * tileSize;
-      ctx.moveTo(fx, fy);
-      ctx.lineTo(tx, ty);
-    }
-    ctx.stroke();
 
-    // Inner luminous beam core
-    ctx.globalAlpha = 0.95;
-    ctx.strokeStyle = theme.beamCore;
-    ctx.lineWidth = Math.max(2.6, tileSize * 0.055);
-    ctx.beginPath();
-    for (const seg of board.trace.segments) {
-      const fx = originX + (seg.from.col + 0.5) * tileSize;
-      const fy = originY + (seg.from.row + 0.5) * tileSize;
-      const tx = originX + (seg.to.col + 0.5) * tileSize;
-      const ty = originY + (seg.to.row + 0.5) * tileSize;
+      ctx.strokeStyle = pal.glow;
+      ctx.lineWidth = outerWidth;
+      ctx.globalAlpha = (seg.color && seg.color !== 'white' ? 0.42 : 0.34) * pulseAlpha;
+      ctx.beginPath();
       ctx.moveTo(fx, fy);
       ctx.lineTo(tx, ty);
+      ctx.stroke();
+
+      ctx.globalAlpha = 0.96;
+      ctx.strokeStyle = pal.core;
+      ctx.lineWidth = coreWidth;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
     }
-    ctx.stroke();
+
+    // Golden mixing burst wherever red and green beams overlap
+    for (const mc of board.trace.mixedCoords) {
+      const mx = originX + (mc.col + 0.5) * tileSize;
+      const my = originY + (mc.row + 0.5) * tileSize;
+      const mixR = tileSize * 0.36 * pulse;
+      const grad = ctx.createRadialGradient(mx, my, 2, mx, my, mixR);
+      grad.addColorStop(0, '#FEFCE8');
+      grad.addColorStop(0.45, 'rgba(250, 204, 21, 0.75)');
+      grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(mx, my, mixR, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Subtle impact flare where the beam stops on a wall or closed dhak gate
     for (const seg of board.trace.segments) {
       if (!seg.hitWall && !seg.hitGate) continue;
+      const pal = getLightPalette(seg.color, theme);
       const tx = originX + (seg.to.col + 0.5) * tileSize;
       const ty = originY + (seg.to.row + 0.5) * tileSize;
-      ctx.fillStyle = seg.hitGate ? theme.accent : theme.beamCore;
+      ctx.fillStyle = seg.hitGate ? theme.accent : pal.core;
       ctx.beginPath();
       ctx.arc(tx, ty, Math.max(3.8, tileSize * 0.1) * pulse, 0, Math.PI * 2);
       ctx.fill();
@@ -324,8 +450,9 @@ function drawBoard(
     ctx.restore();
   }
 
-  // Render tiles (walls, gates, emitters, mirrors, receivers)
+  // Render tiles (walls, gates, ornaments, emitters, mirrors, receivers)
   const litSet = new Set(board.trace.litReceivers);
+  const wrongColorSet = new Set(board.trace.wrongColorReceivers);
   const gateIsOpen = board.gateOpen ?? true;
   const beatPhase = board.beatPhase ?? 0;
 
@@ -421,6 +548,58 @@ function drawBoard(
       ctx.strokeStyle = theme.surfaceBorder;
       ctx.lineWidth = 1;
       ctx.stroke();
+    } else if (tile.kind === 'ornament') {
+      // Translucent stained-glass Christmas ornament that tints passing beams
+      const pal = getLightPalette(tile.color, theme);
+      const r = tileSize * 0.27;
+      const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, tileSize * 0.48);
+      glow.addColorStop(0, pal.glow);
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, tileSize * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Tiny crystal prism sheen + outer double glass rim (distinct from target baubles)
+      ctx.strokeStyle = pal.core;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      // Tiny brass ornament cap + ring at top
+      ctx.fillStyle = '#D4A14B';
+      ctx.fillRect(-4, -r - 2.5, 8, 4);
+
+      // Luminous stained-glass sphere body
+      ctx.fillStyle = pal.solid;
+      ctx.globalAlpha = 0.88;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      ctx.strokeStyle = pal.core;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Subtle inner non-hue-only glyph
+      drawColorGlyph(ctx, tile.color, r * 1.12, pal.core);
+
+      // Glass specular highlight crescent
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.34, -r * 0.34, r * 0.25, r * 0.13, -Math.PI / 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
     } else if (tile.kind === 'emitter') {
       const angle = drawDirectionAngle(tile.direction ?? 'right');
       const flicker = 0.92 + Math.sin(time * 7.2) * 0.08;
@@ -443,8 +622,8 @@ function drawBoard(
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(angle);
-      // Brass diya/lamp housing
-      ctx.fillStyle = theme.secondaryAccent;
+      // Neutral brass housing on Christmas so red stays exclusively for red light/baubles
+      ctx.fillStyle = theme.id === 'christmas' ? theme.accent : theme.secondaryAccent;
       ctx.strokeStyle = theme.beamCore;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
@@ -463,22 +642,43 @@ function drawBoard(
       ctx.fill();
       ctx.restore();
     } else if (tile.kind === 'receiver') {
-      const isLit = litSet.has(tileKey(tile.col, tile.row));
+      const rKey = tileKey(tile.col, tile.row);
+      const isLit = litSet.has(rKey);
+      const isWrongColor = wrongColorSet.has(rKey);
+      const pal = getLightPalette(tile.color, theme);
+
       if (isLit) {
-        const halo = ctx.createRadialGradient(cx, cy, 2, cx, cy, tileSize * 0.65);
-        halo.addColorStop(0, theme.beamCore);
-        halo.addColorStop(0.45, theme.receiverLitColor);
+        const haloRadius = tile.isTreeStar ? tileSize * 0.86 : tileSize * 0.65;
+        const halo = ctx.createRadialGradient(cx, cy, 2, cx, cy, haloRadius);
+        halo.addColorStop(0, pal.core);
+        halo.addColorStop(0.45, tile.color ? pal.glow : theme.receiverLitColor);
         halo.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = halo;
         ctx.beginPath();
-        ctx.arc(cx, cy, tileSize * 0.65, 0, Math.PI * 2);
+        ctx.arc(cx, cy, haloRadius, 0, Math.PI * 2);
         ctx.fill();
       }
 
       ctx.save();
       ctx.translate(cx, cy);
 
-      if (theme.id === 'diwali' || theme.id === 'durga-puja') {
+      if (tile.isTreeStar) {
+        // Grand Christmas Tree Star receptacle (requires red + green = yellow)
+        const pulse = isLit ? 1 + Math.sin(time * 6) * 0.08 : 1;
+        const outerR = tileSize * 0.34 * pulse;
+        const innerR = outerR * 0.44;
+        ctx.fillStyle = isLit ? '#FACC15' : 'rgba(107, 83, 18, 0.45)';
+        ctx.strokeStyle = isLit ? '#FEFCE8' : '#FACC15';
+        ctx.lineWidth = isLit ? 2.4 : 1.9;
+        drawStarPolygon(ctx, outerR, innerR, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        // Crisp inner diamond highlight
+        ctx.fillStyle = isLit ? '#FFFFFF' : 'rgba(254, 252, 232, 0.4)';
+        drawStarPolygon(ctx, outerR * 0.42, innerR * 0.38, 4);
+        ctx.fill();
+      } else if (theme.id === 'diwali' || theme.id === 'durga-puja') {
         // Traditional clay diya / brass pradeep lamp bowl
         const r = tileSize * 0.28;
         ctx.fillStyle = isLit
@@ -527,25 +727,56 @@ function drawBoard(
           ctx.stroke();
         }
       } else {
-        // Outer diamond receptacle for other worlds
-        ctx.strokeStyle = isLit ? theme.beamCore : theme.surfaceBorderStrong;
-        ctx.fillStyle = isLit ? theme.receiverLitColor : theme.receiverColor;
-        ctx.lineWidth = isLit ? 2.4 : 1.8;
+        // Festive hanging bauble target for Christmas (colour-matched & hollow when unlit)
         const rad = tileSize * 0.26;
+        // Top hanging cap + brass eyelet loop
+        ctx.strokeStyle = isLit ? '#F8D486' : 'rgba(232, 190, 101, 0.7)';
+        ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.moveTo(0, -rad);
-        ctx.lineTo(rad, 0);
-        ctx.lineTo(0, rad);
-        ctx.lineTo(-rad, 0);
-        ctx.closePath();
+        ctx.arc(0, -rad - 5, 2.8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = isLit ? '#F8D486' : 'rgba(232, 190, 101, 0.6)';
+        ctx.fillRect(-4, -rad - 3, 8, 4.2);
+
+        ctx.fillStyle = isLit ? pal.solid : pal.dark;
+        ctx.globalAlpha = isLit ? 1 : 0.45;
+        ctx.beginPath();
+        ctx.arc(0, 1, rad, 0, Math.PI * 2);
         ctx.fill();
+        ctx.globalAlpha = 1;
+
+        ctx.strokeStyle = isLit ? pal.core : pal.solid;
+        ctx.lineWidth = isLit ? 2.4 : 2;
+        ctx.beginPath();
+        ctx.arc(0, 1, rad, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Inner flame/core indicator
-        ctx.fillStyle = isLit ? '#FFFFFF' : theme.bgDeep;
-        ctx.beginPath();
-        ctx.arc(0, 0, tileSize * 0.09, 0, Math.PI * 2);
-        ctx.fill();
+        // Inner glyph so colour requirement is readable without relying solely on hue
+        if (tile.color && tile.color !== 'white') {
+          ctx.save();
+          ctx.translate(0, 1);
+          drawColorGlyph(ctx, tile.color, rad * 1.1, isLit ? '#FFFFFF' : pal.solid);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = isLit ? '#FFFFFF' : theme.bgDeep;
+          ctx.beginPath();
+          ctx.arc(0, 1, tileSize * 0.085, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Wrong-colour shimmer ring when a mismatched beam hits the bauble
+        if (isWrongColor) {
+          const hitPulse = 0.5 + Math.sin(time * 9) * 0.5;
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.globalAlpha = 0.35 + hitPulse * 0.5;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, 1, rad + 5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
       ctx.restore();
     } else if (tile.kind === 'mirror') {
@@ -569,8 +800,8 @@ function drawBoard(
       const angle = tile.orientation === '/' ? -Math.PI / 4 : Math.PI / 4;
       ctx.rotate(angle);
 
-      // Backing frame of brass/gold mirror
-      ctx.fillStyle = theme.secondaryAccent;
+      // Backing frame of brass/gold mirror (neutral gold/frost on Christmas so red means red light)
+      ctx.fillStyle = theme.id === 'christmas' ? theme.accent : theme.secondaryAccent;
       ctx.beginPath();
       ctx.roundRect(-tileSize * 0.34, -4.5, tileSize * 0.68, 9, 4);
       ctx.fill();
@@ -979,6 +1210,207 @@ function drawSandhiPuja108Lamps(
   ctx.restore();
 }
 
+function drawChristmasVillage(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  illumination: number,
+  time: number,
+  reducedMotion: boolean,
+  isTreeFinale: boolean,
+  completed: boolean,
+  showBoard: boolean,
+): void {
+  const glow = Math.max(0, Math.min(1, illumination));
+  ctx.save();
+
+  // Smooth winter twilight wash warming subtly as baubles light up
+  const skyWash = ctx.createLinearGradient(0, height * 0.16, 0, height);
+  skyWash.addColorStop(0, 'rgba(20, 48, 52, 0)');
+  skyWash.addColorStop(0.55, `rgba(28, 72, 74, ${(0.08 + glow * 0.18).toFixed(3)})`);
+  skyWash.addColorStop(0.84, `rgba(232, 190, 101, ${(0.05 + glow * 0.18).toFixed(3)})`);
+  skyWash.addColorStop(1, `rgba(218, 238, 240, ${(0.08 + glow * 0.16).toFixed(3)})`);
+  ctx.fillStyle = skyWash;
+  ctx.fillRect(0, height * 0.16, width, height * 0.84);
+
+  // Subtle background village Christmas tree silhouette for the finale (or title/menu)
+  if (isTreeFinale || !showBoard) {
+    const tcx = width * 0.5;
+    const baseY = height - 86;
+    const treeH = showBoard ? Math.min(height * 0.64, 520) : Math.min(height * 0.5, 380);
+    const halfW = Math.min(width * 0.36, treeH * 0.44);
+
+    ctx.fillStyle = `rgba(14, 42, 36, ${showBoard ? 0.48 : 0.34})`;
+    for (let tier = 0; tier < 3; tier += 1) {
+      const topY = baseY - treeH * (1 - tier * 0.22);
+      const botY = baseY - treeH * (0.48 - tier * 0.24);
+      const w = halfW * (0.62 + tier * 0.22);
+      ctx.beginPath();
+      ctx.moveTo(tcx, topY);
+      ctx.lineTo(tcx + w, botY);
+      ctx.lineTo(tcx - w, botY);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // String-light dots on the village tree twinkling brightly once solved
+    const dotColors = ['#FF5A63', '#34D399', '#FACC15', '#FFFBE8'];
+    for (let i = 0; i < 24; i += 1) {
+      const frac = i / 23;
+      const ly = baseY - treeH * (0.12 + frac * 0.78);
+      const maxX = halfW * (1 - frac * 0.82);
+      const lx = tcx + Math.sin(i * 2.4) * maxX * 0.82;
+      const twinkle = reducedMotion ? 1 : 0.7 + Math.sin(time * 4.5 + i * 1.1) * 0.3;
+      const alpha = (completed ? 0.88 : 0.14 + glow * 0.48) * twinkle;
+      ctx.fillStyle = dotColors[i % dotColors.length];
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(lx, ly, completed ? 3.2 : 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Rolling snowy hills framing the horizon
+  const hillBase = height - Math.min(92, Math.max(72, height * 0.1));
+  ctx.fillStyle = '#112529';
+  ctx.beginPath();
+  ctx.moveTo(0, height);
+  ctx.lineTo(0, hillBase + 14);
+  ctx.quadraticCurveTo(width * 0.25, hillBase - 22, width * 0.54, hillBase + 6);
+  ctx.quadraticCurveTo(width * 0.8, hillBase + 26, width, hillBase - 14);
+  ctx.lineTo(width, height);
+  ctx.closePath();
+  ctx.fill();
+
+  // Frost rim shimmer across the snow ridge
+  ctx.strokeStyle = `rgba(214, 236, 238, ${(0.18 + glow * 0.24).toFixed(3)})`;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, hillBase + 14);
+  ctx.quadraticCurveTo(width * 0.25, hillBase - 22, width * 0.54, hillBase + 6);
+  ctx.quadraticCurveTo(width * 0.8, hillBase + 26, width, hillBase - 14);
+  ctx.stroke();
+
+  // Cozy snowy village cottages & pine trees nestled along the ridge (kept clear of bottom buttons)
+  const unitW = Math.max(220, Math.min(340, width * 0.82));
+  const copies = Math.ceil(width / unitW) + 1;
+  const startX = -((copies * unitW - width) / 2);
+
+  for (let c = 0; c < copies; c += 1) {
+    const ox = startX + c * unitW;
+    const s = unitW / 320;
+    const ground = height - 48;
+
+    // Two evergreen pines per cluster
+    const drawPine = (px: number, ph: number) => {
+      ctx.fillStyle = '#0D211F';
+      ctx.beginPath();
+      ctx.moveTo(px, ground - ph);
+      ctx.lineTo(px + 13 * s, ground - ph * 0.3);
+      ctx.lineTo(px - 13 * s, ground - ph * 0.3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(px, ground - ph * 0.72);
+      ctx.lineTo(px + 17 * s, ground);
+      ctx.lineTo(px - 17 * s, ground);
+      ctx.closePath();
+      ctx.fill();
+    };
+    drawPine(ox + 26 * s, 68 * s);
+    drawPine(ox + 290 * s, 62 * s);
+
+    // Cottage silhouettes with snow caps
+    const drawCottage = (hx: number, hw: number, hh: number, winOffsets: number[]) => {
+      const hy = ground - hh;
+      ctx.fillStyle = '#132024';
+      ctx.fillRect(hx, hy, hw, hh);
+      // Roof
+      ctx.beginPath();
+      ctx.moveTo(hx - 6 * s, hy + 2);
+      ctx.lineTo(hx + hw * 0.5, hy - 22 * s);
+      ctx.lineTo(hx + hw + 6 * s, hy + 2);
+      ctx.closePath();
+      ctx.fill();
+      // Snow cap stroke
+      ctx.strokeStyle = `rgba(235, 246, 248, ${(0.35 + glow * 0.25).toFixed(3)})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(hx - 5 * s, hy + 1);
+      ctx.lineTo(hx + hw * 0.5, hy - 22 * s);
+      ctx.lineTo(hx + hw + 5 * s, hy + 1);
+      ctx.stroke();
+
+      // Glowing cottage windows brightening with baubles
+      for (const wx of winOffsets) {
+        const flicker = reducedMotion ? 1 : 0.9 + Math.sin(time * 3.1 + wx) * 0.1;
+        ctx.fillStyle = `rgba(255, 214, 128, ${((0.18 + glow * 0.78) * flicker).toFixed(3)})`;
+        ctx.fillRect(hx + wx * s, hy + 10 * s, 7 * s, 9 * s);
+      }
+    };
+
+    drawCottage(ox + 64 * s, 46 * s, 32 * s, [10, 28]);
+    drawCottage(ox + 150 * s, 54 * s, 38 * s, [10, 24, 38]);
+    drawCottage(ox + 228 * s, 40 * s, 28 * s, [16]);
+  }
+
+  // Calm dark scrim along the bottom edge so HUD buttons stay legible
+  const bottomScrim = ctx.createLinearGradient(0, height - 76, 0, height);
+  bottomScrim.addColorStop(0, 'rgba(9, 18, 21, 0)');
+  bottomScrim.addColorStop(1, 'rgba(9, 18, 21, 0.94)');
+  ctx.fillStyle = bottomScrim;
+  ctx.fillRect(0, height - 76, width, 76);
+
+  ctx.restore();
+}
+
+function drawTreeStarCelebration(
+  ctx: CanvasRenderingContext2D,
+  layout: BoardLayout,
+  tiles: readonly TileConfig[],
+  progress: number,
+  time: number,
+): void {
+  const starTile = tiles.find((t) => t.isTreeStar);
+  if (!starTile || progress <= 0) return;
+
+  const cx = layout.originX + (starTile.col + 0.5) * layout.tileSize;
+  const cy = layout.originY + (starTile.row + 0.5) * layout.tileSize;
+  const maxR = Math.min(layout.width, layout.height) * 0.65 * progress;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Soft golden aura halo
+  const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, maxR);
+  halo.addColorStop(0, 'rgba(255, 250, 210, 0.55)');
+  halo.addColorStop(0.35, 'rgba(250, 204, 21, 0.28)');
+  halo.addColorStop(1, 'rgba(250, 204, 21, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, maxR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rotating festive light rays
+  ctx.rotate(time * 0.14);
+  const rayCount = 12;
+  for (let i = 0; i < rayCount; i += 1) {
+    ctx.rotate((Math.PI * 2) / rayCount);
+    const len = i % 2 === 0 ? maxR * 0.95 : maxR * 0.58;
+    const grad = ctx.createLinearGradient(0, 0, 0, -len);
+    grad.addColorStop(0, 'rgba(254, 249, 195, 0.46)');
+    grad.addColorStop(1, 'rgba(254, 249, 195, 0)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = i % 2 === 0 ? 3 : 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.lineTo(0, -len);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function renderFrame(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -1019,6 +1451,19 @@ export function renderFrame(
       reducedMotion,
       showBoard,
     );
+  } else if (theme.id === 'christmas') {
+    const villageGlow = showBoard ? illumination : 0.45;
+    drawChristmasVillage(
+      ctx,
+      width,
+      height,
+      villageGlow,
+      reducedMotion ? 0 : time,
+      reducedMotion,
+      Boolean(board?.isTreeStarFinale),
+      Boolean(board?.completed),
+      showBoard,
+    );
   }
 
   // Ambient rotating geometric motif
@@ -1052,6 +1497,15 @@ export function renderFrame(
   let layout: BoardLayout | null = null;
   if (showBoard && board) {
     layout = computeBoardLayout(width, height, board.cols, board.rows);
+    if (board.isTreeStarFinale && board.completed) {
+      drawTreeStarCelebration(
+        ctx,
+        layout,
+        board.tiles,
+        board.treeStarProgress ?? 1,
+        motifTime,
+      );
+    }
     drawBoard(ctx, layout, board, theme, motifTime, reducedMotion ? 0.9 : 1);
   }
 

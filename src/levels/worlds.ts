@@ -20,8 +20,8 @@ export const WORLDS: Record<WorldId, WorldInfo> = {
     id: 'christmas',
     name: 'Christmas',
     subtitle: 'Winter Starlight',
-    tagline: 'Reflect lantern glow across quiet evergreen evenings.',
-    totalLevels: 3,
+    tagline: 'Tint glass ornaments, blend red and green light, and crown the tree star.',
+    totalLevels: 8,
   },
 };
 
