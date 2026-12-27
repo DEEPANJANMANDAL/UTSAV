@@ -1,0 +1,67 @@
+import type { WorldId } from '../styles/theme';
+
+export type ScreenId = 'title' | 'worlds' | 'levels' | 'play' | 'settings';
+
+export type BodyGameState = 'title' | 'playing' | 'paused' | 'gameover';
+
+export type Direction = 'up' | 'right' | 'down' | 'left';
+
+export type TileKind = 'empty' | 'emitter' | 'receiver' | 'mirror' | 'wall';
+
+export type MirrorOrientation = '/' | '\\';
+
+export interface GridCoord {
+  col: number;
+  row: number;
+}
+
+export interface TileConfig {
+  col: number;
+  row: number;
+  kind: TileKind;
+  direction?: Direction;
+  orientation?: MirrorOrientation;
+  locked?: boolean;
+}
+
+export interface LevelDefinition {
+  id: string;
+  worldId: WorldId;
+  number: number;
+  title: string;
+  subtitle: string;
+  cols: number;
+  rows: number;
+  unlockedByDefault: boolean;
+  tiles: TileConfig[];
+}
+
+export interface WorldInfo {
+  id: WorldId;
+  name: string;
+  subtitle: string;
+  tagline: string;
+  totalLevels: number;
+}
+
+export interface SavedProgress {
+  muted: boolean;
+  reducedMotion: boolean;
+  lastWorldId: WorldId;
+  completedLevelIds: string[];
+}
+
+export interface BeamSegment {
+  from: GridCoord;
+  to: GridCoord;
+  exitsBoard?: boolean;
+  hitWall?: boolean;
+}
+
+export interface TraceResult {
+  segments: BeamSegment[];
+  litReceivers: string[];
+  totalReceivers: number;
+  allReceiversLit: boolean;
+  loopDetected: boolean;
+}

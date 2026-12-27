@@ -1,0 +1,6 @@
+{
+  "name": "Utsav: Path of Light",
+  "description": "A mobile-first 2D light-puzzle game celebrating Diwali, Durga Puja, and Christmas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
