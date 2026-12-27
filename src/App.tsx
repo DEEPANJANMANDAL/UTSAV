@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { clampVolume, DEFAULT_VOLUME_SETTINGS } from './audio/audioConfig';
 import { audioManager } from './audio/audioManager';
 import { GameCanvas } from './components/GameCanvas';
 import type { CanvasBoardState } from './engine/canvasRenderer';
@@ -116,6 +117,11 @@ export default function App() {
 
   const completionHandledRef = useRef(false);
   const lastBeatIndexRef = useRef(0);
+  const prevLitCountRef = useRef(0);
+
+  const masterVolume = progress.masterVolume ?? DEFAULT_VOLUME_SETTINGS.masterVolume;
+  const musicVolume = progress.musicVolume ?? DEFAULT_VOLUME_SETTINGS.musicVolume;
+  const sfxVolume = progress.sfxVolume ?? DEFAULT_VOLUME_SETTINGS.sfxVolume;
 
   const theme = useMemo(() => getWorldTheme(worldId), [worldId]);
   const cssVars = useMemo(() => getWorldCssVars(theme), [theme]);
@@ -173,10 +179,46 @@ export default function App() {
     treeStarProgress,
   ]);
 
-  // Sync audio mute state
+  // Sync audio mute & volume settings
   useEffect(() => {
-    audioManager.setMuted(progress.muted);
-  }, [progress.muted]);
+    audioManager.setVolumes({
+      muted: progress.muted,
+      masterVolume,
+      musicVolume,
+      sfxVolume,
+    });
+  }, [progress.muted, masterVolume, musicVolume, sfxVolume]);
+
+  // Switch background music per active world
+  useEffect(() => {
+    audioManager.setWorldMusic(worldId);
+  }, [worldId]);
+
+  // Try starting music on load and keep unlocking on gestures until AudioContext is running
+  useEffect(() => {
+    const events: (keyof WindowEventMap)[] = [
+      'pointerdown',
+      'pointerup',
+      'touchend',
+      'click',
+      'keydown',
+    ];
+    const cleanup = () => {
+      for (const evt of events) {
+        window.removeEventListener(evt, handleGesture, true);
+      }
+    };
+    const handleGesture = () => {
+      audioManager.unlock();
+      if (audioManager.isRunning()) {
+        cleanup();
+      }
+    };
+    for (const evt of events) {
+      window.addEventListener(evt, handleGesture, { capture: true, passive: true });
+    }
+    return cleanup;
+  }, []);
 
   // Persist progress changes to localStorage
   useEffect(() => {
@@ -283,6 +325,7 @@ export default function App() {
   const loadLevel = useCallback((level: LevelDefinition) => {
     completionHandledRef.current = false;
     lastBeatIndexRef.current = 0;
+    prevLitCountRef.current = 0;
     setWorldId(level.worldId);
     setActiveLevel(level);
     setBoardTiles(cloneTiles(level.tiles));
@@ -304,6 +347,7 @@ export default function App() {
     audioManager.playWorldChime();
     completionHandledRef.current = false;
     lastBeatIndexRef.current = 0;
+    prevLitCountRef.current = 0;
     setWorldId('diwali');
     setActiveLevel(TUTORIAL_LEVEL);
     setBoardTiles(cloneTiles(TUTORIAL_LEVEL.tiles));
@@ -324,6 +368,7 @@ export default function App() {
   const handleReplayTutorial = useCallback(() => {
     audioManager.playTap();
     completionHandledRef.current = false;
+    prevLitCountRef.current = 0;
     setWorldId('diwali');
     setActiveLevel(TUTORIAL_LEVEL);
     setBoardTiles(cloneTiles(TUTORIAL_LEVEL.tiles));
@@ -405,6 +450,7 @@ export default function App() {
     audioManager.playTap();
     completionHandledRef.current = false;
     lastBeatIndexRef.current = 0;
+    prevLitCountRef.current = 0;
     setBoardTiles(cloneTiles(activeLevel.tiles));
     setHistory([]);
     setMoves(0);
@@ -505,6 +551,16 @@ export default function App() {
           : currentHint,
       );
       audioManager.playMirrorTurn();
+      const nextTrace = traceLightPath(
+        activeLevel.cols,
+        activeLevel.rows,
+        next,
+        128,
+        { gateOpen: effectiveGateOpen },
+      );
+      if (nextTrace.segments.length !== trace.segments.length) {
+        audioManager.playBeam();
+      }
 
       if (tutorialStep === 'rotate') {
         setTutorialStep((curr) =>
@@ -512,7 +568,16 @@ export default function App() {
         );
       }
     },
-    [boardTiles, paused, levelComplete, tutorialStep],
+    [
+      boardTiles,
+      paused,
+      levelComplete,
+      tutorialStep,
+      activeLevel.cols,
+      activeLevel.rows,
+      effectiveGateOpen,
+      trace.segments.length,
+    ],
   );
 
   // Advance tutorial when the demo diya lights up (instead of showing win modal)
@@ -541,7 +606,7 @@ export default function App() {
       if (activeLevel.isTreeStarFinale) {
         audioManager.playTreeStarFinale();
       } else {
-        audioManager.playLevelLit();
+        audioManager.playVictory();
       }
       setHintCoord(null);
       setEarnedStars(stars);
@@ -566,6 +631,22 @@ export default function App() {
     activeLevel,
   ]);
 
+  // Play target chime when an additional lamp/bauble lights up mid-level
+  useEffect(() => {
+    const litCount = trace.litReceivers.length;
+    if (
+      screen === 'play' &&
+      !paused &&
+      !levelComplete &&
+      tutorialStep === null &&
+      litCount > prevLitCountRef.current &&
+      !trace.allReceiversLit
+    ) {
+      audioManager.playTarget();
+    }
+    prevLitCountRef.current = litCount;
+  }, [screen, paused, levelComplete, tutorialStep, trace.litReceivers.length, trace.allReceiversLit]);
+
   const handleToggleMute = useCallback(() => {
     setProgress((prev) => {
       const nextMuted = !prev.muted;
@@ -575,6 +656,29 @@ export default function App() {
       }
       return { ...prev, muted: nextMuted };
     });
+  }, []);
+
+  const handleSetMasterVolume = useCallback((value: number) => {
+    const next = clampVolume(value);
+    audioManager.setMasterVolume(next);
+    setProgress((prev) => ({ ...prev, masterVolume: next }));
+  }, []);
+
+  const handleSetMusicVolume = useCallback((value: number) => {
+    const next = clampVolume(value);
+    audioManager.setMusicVolume(next);
+    setProgress((prev) => ({ ...prev, musicVolume: next }));
+  }, []);
+
+  const handleSetSfxVolume = useCallback((value: number) => {
+    const next = clampVolume(value);
+    audioManager.setSfxVolume(next);
+    setProgress((prev) => ({ ...prev, sfxVolume: next }));
+  }, []);
+
+  const handleTestSfx = useCallback(() => {
+    audioManager.unlock();
+    audioManager.playTarget();
   }, []);
 
   const handleToggleReducedMotion = useCallback(() => {
@@ -775,9 +879,16 @@ export default function App() {
         <SettingsScreen
           theme={theme}
           muted={progress.muted}
+          masterVolume={masterVolume}
+          musicVolume={musicVolume}
+          sfxVolume={sfxVolume}
           reducedMotion={progress.reducedMotion}
           completedCount={progress.completedLevelIds.length}
           onToggleMute={handleToggleMute}
+          onChangeMasterVolume={handleSetMasterVolume}
+          onChangeMusicVolume={handleSetMusicVolume}
+          onChangeSfxVolume={handleSetSfxVolume}
+          onTestSfx={handleTestSfx}
           onToggleReducedMotion={handleToggleReducedMotion}
           onReplayTutorial={handleStartTutorial}
           onResetProgress={handleResetProgress}

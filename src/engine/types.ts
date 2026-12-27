@@ -61,6 +61,9 @@ export interface WorldInfo {
 
 export interface SavedProgress {
   muted: boolean;
+  masterVolume?: number;
+  musicVolume?: number;
+  sfxVolume?: number;
   reducedMotion: boolean;
   tutorialSeen?: boolean;
   lastWorldId: WorldId;

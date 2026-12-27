@@ -1,10 +1,14 @@
+import { clampVolume, DEFAULT_VOLUME_SETTINGS } from '../audio/audioConfig';
 import { WORLD_ORDER, type WorldId } from '../styles/theme';
 import type { SavedProgress } from './types';
 
 export const PROGRESS_STORAGE_KEY = 'utsav_path_of_light_progress_v1';
 
 export const DEFAULT_PROGRESS: SavedProgress = {
-  muted: false,
+  muted: DEFAULT_VOLUME_SETTINGS.muted,
+  masterVolume: DEFAULT_VOLUME_SETTINGS.masterVolume,
+  musicVolume: DEFAULT_VOLUME_SETTINGS.musicVolume,
+  sfxVolume: DEFAULT_VOLUME_SETTINGS.sfxVolume,
   reducedMotion: false,
   tutorialSeen: false,
   lastWorldId: 'diwali',
@@ -43,6 +47,9 @@ function sanitizeNumberRecord(value: unknown): Record<string, number> {
 export function createEmptyProgress(): SavedProgress {
   return {
     muted: DEFAULT_PROGRESS.muted,
+    masterVolume: DEFAULT_PROGRESS.masterVolume,
+    musicVolume: DEFAULT_PROGRESS.musicVolume,
+    sfxVolume: DEFAULT_PROGRESS.sfxVolume,
     reducedMotion: DEFAULT_PROGRESS.reducedMotion,
     tutorialSeen: DEFAULT_PROGRESS.tutorialSeen,
     lastWorldId: DEFAULT_PROGRESS.lastWorldId,
@@ -106,6 +113,18 @@ export function loadProgress(): SavedProgress {
     const parsed = JSON.parse(raw) as Partial<SavedProgress>;
     return {
       muted: Boolean(parsed.muted),
+      masterVolume:
+        typeof parsed.masterVolume === 'number'
+          ? clampVolume(parsed.masterVolume)
+          : DEFAULT_VOLUME_SETTINGS.masterVolume,
+      musicVolume:
+        typeof parsed.musicVolume === 'number'
+          ? clampVolume(parsed.musicVolume)
+          : DEFAULT_VOLUME_SETTINGS.musicVolume,
+      sfxVolume:
+        typeof parsed.sfxVolume === 'number'
+          ? clampVolume(parsed.sfxVolume)
+          : DEFAULT_VOLUME_SETTINGS.sfxVolume,
       reducedMotion: Boolean(parsed.reducedMotion),
       tutorialSeen: Boolean(parsed.tutorialSeen),
       lastWorldId: isValidWorldId(parsed.lastWorldId)
