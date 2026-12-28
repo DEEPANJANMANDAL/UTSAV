@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Lightbulb, RotateCcw, Undo2 } from 'lucide-react';
+import {
+  Lightbulb,
+  RotateCcw,
+  Snowflake,
+  Sparkles,
+  Undo2,
+} from 'lucide-react';
 import { FestivalCharacter } from '../components/FestivalCharacters';
+import { VaultModal } from '../components/LobbyModals';
+import { PostcardModal } from '../components/PostcardModal';
 import { StarRatingRow } from '../components/StarRatingRow';
 import { TopBar } from '../components/TopBar';
 import { TutorialHand } from '../components/TutorialHand';
@@ -10,18 +18,29 @@ import {
   resolveCharacterMood,
 } from '../engine/characters';
 import { computeBoardLayout } from '../engine/canvasRenderer';
+import { getVaultBadges } from '../engine/lobby';
 import { formatTimer } from '../engine/scoring';
 import { TUTORIAL_STEPS, type TutorialStep } from '../engine/tutorial';
-import type { LevelDefinition } from '../engine/types';
+import type {
+  BeamSegment,
+  LanternSkinId,
+  LevelDefinition,
+  SavedProgress,
+  ToolId,
+  ToolInventory,
+} from '../engine/types';
+import { LEVELS } from '../levels/levels';
 import { getWorldInfo } from '../levels/worlds';
 import type { WorldTheme } from '../styles/theme';
 
 interface PlayScreenProps {
   level: LevelDefinition;
   theme: WorldTheme;
+  progress: SavedProgress;
   muted: boolean;
   paused: boolean;
   completed: boolean;
+  beamSegments?: readonly BeamSegment[];
   moves: number;
   elapsedSeconds: number;
   litTargets: number;
@@ -31,6 +50,9 @@ interface PlayScreenProps {
   beatPhase?: number;
   sandhiLitCount?: number;
   canUndo: boolean;
+  freeUndoRemaining: number;
+  toolInventory: ToolInventory;
+  freezeSecondsRemaining: number;
   hintActive: boolean;
   hintAvailable: boolean;
   earnedStars: number;
@@ -42,6 +64,12 @@ interface PlayScreenProps {
   onToggleMute: () => void;
   onUndo: () => void;
   onHint: () => void;
+  onUseSparkHint: () => void;
+  onUseTimeFreeze: () => void;
+  onUseExtraUndo: () => void;
+  onUnlockSkin: (skinId: LanternSkinId) => void;
+  onEquipSkin: (skinId: LanternSkinId) => void;
+  onCraftTool: (toolId: ToolId) => void;
   onRestart: () => void;
   onTogglePause: () => void;
   onNextLevel: () => void;
@@ -55,9 +83,11 @@ interface PlayScreenProps {
 export function PlayScreen({
   level,
   theme,
+  progress,
   muted,
   paused,
   completed,
+  beamSegments = [],
   moves,
   elapsedSeconds,
   litTargets,
@@ -67,6 +97,9 @@ export function PlayScreen({
   beatPhase = 0,
   sandhiLitCount = 0,
   canUndo,
+  freeUndoRemaining,
+  toolInventory,
+  freezeSecondsRemaining,
   hintActive,
   hintAvailable,
   earnedStars,
@@ -78,6 +111,12 @@ export function PlayScreen({
   onToggleMute,
   onUndo,
   onHint,
+  onUseSparkHint,
+  onUseTimeFreeze,
+  onUseExtraUndo,
+  onUnlockSkin,
+  onEquipSkin,
+  onCraftTool,
   onRestart,
   onTogglePause,
   onNextLevel,
@@ -97,6 +136,21 @@ export function PlayScreen({
     tutorialStep && tutorialStep !== 'complete'
       ? TUTORIAL_STEPS[tutorialStep]
       : null;
+  const [postcardOpen, setPostcardOpen] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const vaultBadges = getVaultBadges(progress, LEVELS);
+
+  useEffect(() => {
+    if (!completed) {
+      setPostcardOpen(false);
+    }
+  }, [completed, level.id]);
+
+  useEffect(() => {
+    if (!paused) {
+      setVaultOpen(false);
+    }
+  }, [paused]);
 
   const undoBtnRef = useRef<HTMLButtonElement | null>(null);
   const hintBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -150,9 +204,10 @@ export function PlayScreen({
     };
   }, [activeStepMeta, level.cols, level.rows, paused]);
 
+  const hasAnyUndoCharge = freeUndoRemaining > 0 || toolInventory.extraUndo > 0;
   const undoDisabled = isTutorial
     ? tutorialStep !== 'undo' || paused
-    : !canUndo || paused || completed;
+    : !canUndo || !hasAnyUndoCharge || paused || completed;
   const hintDisabled = isTutorial
     ? tutorialStep !== 'hint' || paused
     : !hintAvailable || paused || completed;
@@ -239,9 +294,14 @@ export function PlayScreen({
               Time{' '}
               <strong
                 className="font-semibold"
-                style={{ color: theme.textPrimary }}
+                style={{
+                  color:
+                    freezeSecondsRemaining > 0 ? '#7CE0F4' : theme.textPrimary,
+                }}
               >
-                {formattedTime}
+                {freezeSecondsRemaining > 0
+                  ? `${formattedTime} · Frozen ${freezeSecondsRemaining}s`
+                  : formattedTime}
               </strong>
             </span>
             <span aria-hidden="true" style={{ color: theme.textMuted }}>
@@ -388,6 +448,76 @@ export function PlayScreen({
           </div>
         ) : null}
 
+        {!isTutorial ? (
+          <div
+            aria-label="Power tools"
+            className="pointer-events-auto flex items-center gap-2"
+          >
+            <button
+              type="button"
+              disabled={!hintAvailable || toolInventory.sparkHint <= 0 || paused || completed}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onUseSparkHint();
+              }}
+              aria-label={`Use Spark Hint (${toolInventory.sparkHint} left)`}
+              className="flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[11px] font-semibold tracking-wide tabular-nums transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              style={{
+                backgroundColor: theme.surface,
+                borderColor: theme.surfaceBorderStrong,
+                color: '#F7C65E',
+              }}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Spark Hint ({toolInventory.sparkHint})</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={toolInventory.timeFreeze <= 0 || freezeSecondsRemaining > 0 || paused || completed}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onUseTimeFreeze();
+              }}
+              aria-label={`Use Time Freeze (${toolInventory.timeFreeze} left)`}
+              className="flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[11px] font-semibold tracking-wide tabular-nums transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+              style={{
+                backgroundColor:
+                  freezeSecondsRemaining > 0 ? 'rgba(124, 224, 244, 0.16)' : theme.surface,
+                borderColor:
+                  freezeSecondsRemaining > 0 ? '#7CE0F4' : theme.surfaceBorderStrong,
+                color: '#7CE0F4',
+              }}
+            >
+              <Snowflake className="h-3.5 w-3.5" />
+              <span>
+                {freezeSecondsRemaining > 0
+                  ? `Frozen ${freezeSecondsRemaining}s`
+                  : `Freeze (${toolInventory.timeFreeze})`}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!canUndo || toolInventory.extraUndo <= 0 || paused || completed}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onUseExtraUndo();
+              }}
+              aria-label={`Use Extra Undo (${toolInventory.extraUndo} left)`}
+              className="flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[11px] font-semibold tracking-wide tabular-nums transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              style={{
+                backgroundColor: theme.surface,
+                borderColor: theme.surfaceBorderStrong,
+                color: '#F29D74',
+              }}
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              <span>Extra Undo ({toolInventory.extraUndo})</span>
+            </button>
+          </div>
+        ) : null}
+
         <div className="pointer-events-auto flex items-center gap-2.5">
           <button
             ref={undoBtnRef}
@@ -411,7 +541,11 @@ export function PlayScreen({
             }}
           >
             <Undo2 className="h-4 w-4" />
-            <span>Undo</span>
+            <span>
+              {!isTutorial && freeUndoRemaining === 0 && toolInventory.extraUndo > 0
+                ? 'Undo (+1)'
+                : 'Undo'}
+            </span>
           </button>
 
           <button
@@ -507,6 +641,18 @@ export function PlayScreen({
               </button>
               <button
                 type="button"
+                onClick={() => setVaultOpen(true)}
+                className="h-11 w-full rounded-xl border text-sm font-medium transition-transform active:scale-[0.98]"
+                style={{
+                  backgroundColor: theme.surface,
+                  borderColor: theme.accent,
+                  color: theme.accent,
+                }}
+              >
+                Star Vault
+              </button>
+              <button
+                type="button"
                 onClick={onRestart}
                 className="h-11 w-full rounded-xl border text-sm font-medium transition-transform active:scale-[0.98]"
                 style={{
@@ -542,29 +688,41 @@ export function PlayScreen({
         </div>
       ) : null}
 
+      {paused && !completed && vaultOpen ? (
+        <VaultModal
+          theme={theme}
+          badges={vaultBadges}
+          progress={progress}
+          onUnlockSkin={onUnlockSkin}
+          onEquipSkin={onEquipSkin}
+          onCraftTool={onCraftTool}
+          onClose={() => setVaultOpen(false)}
+        />
+      ) : null}
+
       {/* Level-Complete Popup with 3-Star Rating */}
       {completed ? (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Level complete"
-          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center p-5"
+          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center p-4"
           style={{ backgroundColor: 'rgba(6, 4, 8, 0.72)' }}
         >
           <div
-            className="flex w-full max-w-xs flex-col gap-5 rounded-2xl border p-6 text-center"
+            className="flex max-h-[92dvh] w-full max-w-xs flex-col gap-4 overflow-y-auto rounded-2xl border p-5 text-center sm:gap-5 sm:p-6"
             style={{
               backgroundColor: theme.surfaceElevated,
               borderColor: theme.accent,
             }}
           >
-            <div className="flex flex-col items-center gap-2.5">
+            <div className="flex flex-col items-center gap-2">
               <FestivalCharacter
                 characterId={companion.id}
                 mood="happy"
                 variant="portrait"
                 reducedMotion={reducedMotion}
-                className="aspect-[3/4] h-36 w-[108px]"
+                className="aspect-[3/4] h-28 w-[84px] sm:h-34 sm:w-[102px]"
               />
               <h2
                 className="font-display text-2xl font-semibold tracking-wider"
@@ -576,7 +734,7 @@ export function PlayScreen({
                     ? 'Tree Star Lit'
                     : 'Lamp Lit'}
               </h2>
-              <p className="mt-1 text-xs" style={{ color: theme.accent }}>
+              <p className="text-xs" style={{ color: theme.accent }}>
                 {level.isSandhiFinale
                   ? `${sandhiLitCount}/108 lamps lit`
                   : level.isTreeStarFinale
@@ -584,20 +742,20 @@ export function PlayScreen({
                     : `${world.name} · ${level.title}`}
               </p>
               <p
-                className="mt-1.5 text-xs italic"
+                className="mt-0.5 text-xs italic"
                 style={{ color: theme.textSecondary }}
               >
                 “{companionLine}” — {companion.name}
               </p>
             </div>
 
-            <div className="flex flex-col items-center gap-2">
+            <div className="flex flex-col items-center gap-1.5">
               <StarRatingRow
                 stars={earnedStars}
                 accentColor={theme.accent}
                 emptyStrokeColor={theme.surfaceBorderStrong}
                 emptyFillColor={theme.surface}
-                size={38}
+                size={34}
                 label={`${earnedStars} of 3 stars`}
               />
               <p
@@ -612,7 +770,7 @@ export function PlayScreen({
             </div>
 
             <div
-              className="grid grid-cols-3 border-y py-3 text-center tabular-nums"
+              className="grid grid-cols-3 border-y py-2.5 text-center tabular-nums"
               style={{ borderColor: theme.surfaceBorder }}
             >
               <div>
@@ -659,13 +817,13 @@ export function PlayScreen({
               </div>
             </div>
 
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-2">
               {hasNextLevel ? (
                 <button
                   type="button"
                   data-start="true"
                   onClick={onNextLevel}
-                  className="h-12 w-full rounded-xl text-sm font-semibold transition-transform active:scale-[0.98]"
+                  className="h-11 w-full rounded-xl text-sm font-semibold transition-transform active:scale-[0.98]"
                   style={{
                     backgroundColor: theme.accent,
                     color: theme.accentContrast,
@@ -678,7 +836,7 @@ export function PlayScreen({
                   type="button"
                   data-start="true"
                   onClick={onOpenWorlds}
-                  className="h-12 w-full rounded-xl text-sm font-semibold transition-transform active:scale-[0.98]"
+                  className="h-11 w-full rounded-xl text-sm font-semibold transition-transform active:scale-[0.98]"
                   style={{
                     backgroundColor: theme.accent,
                     color: theme.accentContrast,
@@ -689,8 +847,21 @@ export function PlayScreen({
               )}
               <button
                 type="button"
+                onClick={() => setPostcardOpen(true)}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border text-sm font-medium transition-transform active:scale-[0.98]"
+                style={{
+                  backgroundColor: theme.surface,
+                  borderColor: theme.accent,
+                  color: theme.accent,
+                }}
+              >
+                <Sparkles size={15} />
+                <span>Beam Art Postcard</span>
+              </button>
+              <button
+                type="button"
                 onClick={onRestart}
-                className="h-11 w-full rounded-xl border text-sm font-medium transition-transform active:scale-[0.98]"
+                className="h-10 w-full rounded-xl border text-sm font-medium transition-transform active:scale-[0.98]"
                 style={{
                   backgroundColor: theme.surface,
                   borderColor: theme.surfaceBorder,
@@ -703,6 +874,19 @@ export function PlayScreen({
           </div>
         </div>
       ) : null}
+
+      <PostcardModal
+        open={completed && postcardOpen}
+        level={level}
+        worldName={world.name}
+        guideName={companion.name}
+        theme={theme}
+        beamSegments={beamSegments}
+        stars={earnedStars}
+        moves={moves}
+        elapsedSeconds={elapsedSeconds}
+        onClose={() => setPostcardOpen(false)}
+      />
       {/* Interactive Tutorial Complete modal */}
       {tutorialStep === 'complete' ? (
         <div

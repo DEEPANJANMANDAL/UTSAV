@@ -29,7 +29,11 @@ import {
   countCompletedInWorld,
   sumStarsForWorld,
 } from '../engine/navigation';
-import type { SavedProgress } from '../engine/types';
+import type {
+  LanternSkinId,
+  SavedProgress,
+  ToolId,
+} from '../engine/types';
 import { getLevelsForWorld, LEVELS } from '../levels/levels';
 import { getWorldsList } from '../levels/worlds';
 import { getWorldTheme, type WorldId, type WorldTheme } from '../styles/theme';
@@ -48,6 +52,9 @@ interface TitleScreenProps {
   onOpenTutorial: () => void;
   onOpenLanding?: () => void;
   onToggleMute: () => void;
+  onUnlockSkin: (skinId: LanternSkinId) => void;
+  onEquipSkin: (skinId: LanternSkinId) => void;
+  onCraftTool: (toolId: ToolId) => void;
 }
 
 export function TitleScreen({
@@ -64,6 +71,9 @@ export function TitleScreen({
   onOpenTutorial,
   onOpenLanding,
   onToggleMute,
+  onUnlockSkin,
+  onEquipSkin,
+  onCraftTool,
 }: TitleScreenProps) {
   const [activeModal, setActiveModal] = useState<'vault' | 'stats' | null>(null);
   const [featuredCharacterId, setFeaturedCharacterId] = useState<CharacterId>(
@@ -494,6 +504,10 @@ export function TitleScreen({
         <VaultModal
           theme={theme}
           badges={badges}
+          progress={progress}
+          onUnlockSkin={onUnlockSkin}
+          onEquipSkin={onEquipSkin}
+          onCraftTool={onCraftTool}
           onClose={() => setActiveModal(null)}
         />
       ) : null}

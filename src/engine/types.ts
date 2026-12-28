@@ -59,6 +59,16 @@ export interface WorldInfo {
   totalLevels: number;
 }
 
+export type LanternSkinId =
+  | 'classic-brass'
+  | 'lotus-copper'
+  | 'pandal-crimson'
+  | 'frost-prism';
+
+export type ToolId = 'sparkHint' | 'timeFreeze' | 'extraUndo';
+
+export type ToolInventory = Record<ToolId, number>;
+
 export interface SavedProgress {
   muted: boolean;
   masterVolume?: number;
@@ -71,6 +81,10 @@ export interface SavedProgress {
   unlockedLevelIds: string[];
   bestStarsByLevel: Record<string, number>;
   bestMovesByLevel: Record<string, number>;
+  spentStars?: number;
+  unlockedLanternSkins?: LanternSkinId[];
+  equippedLanternSkin?: LanternSkinId;
+  toolInventory?: ToolInventory;
 }
 
 export interface BeamSegment {

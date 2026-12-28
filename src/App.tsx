@@ -7,8 +7,22 @@ import {
   getDhakBeatState,
   levelHasGates,
 } from './engine/dhakBeat';
+import {
+  consumeTool,
+  craftToolWithStars,
+  equipLanternSkin,
+  FREE_UNDOS_PER_STAGE,
+  getEquippedSkin,
+  getToolInventory,
+  TIME_FREEZE_DURATION_SECONDS,
+  unlockLanternSkin,
+} from './engine/collectibles';
 import { getDailyPuzzle } from './engine/lobby';
-import { toggleMirrorOrientation, traceLightPath } from './engine/lightPath';
+import {
+  tileKey,
+  toggleMirrorOrientation,
+  traceLightPath,
+} from './engine/lightPath';
 import { getBackScreen, getBodyGameState } from './engine/navigation';
 import { calculateStarRating, findHintTile } from './engine/scoring';
 import {
@@ -25,10 +39,12 @@ import {
 } from './engine/tutorial';
 import type {
   GridCoord,
+  LanternSkinId,
   LevelDefinition,
   SavedProgress,
   ScreenId,
   TileConfig,
+  ToolId,
 } from './engine/types';
 import {
   getLevelById,
@@ -122,6 +138,11 @@ export default function App() {
   const [moves, setMoves] = useState(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [hintCoord, setHintCoord] = useState<GridCoord | null>(null);
+  const [freeUndoRemaining, setFreeUndoRemaining] = useState<number>(
+    FREE_UNDOS_PER_STAGE,
+  );
+  const [freezeSecondsRemaining, setFreezeSecondsRemaining] = useState(0);
+  const [sparkUsed, setSparkUsed] = useState(false);
   const [levelComplete, setLevelComplete] = useState(false);
   const [earnedStars, setEarnedStars] = useState(0);
   const [beatTimeSeconds, setBeatTimeSeconds] = useState(0);
@@ -131,6 +152,8 @@ export default function App() {
   const completionHandledRef = useRef(false);
   const lastBeatIndexRef = useRef(0);
   const prevLitCountRef = useRef(0);
+  const toolInventory = useMemo(() => getToolInventory(progress), [progress]);
+  const equippedLanternSkin = useMemo(() => getEquippedSkin(progress), [progress]);
 
   const masterVolume = progress.masterVolume ?? DEFAULT_VOLUME_SETTINGS.masterVolume;
   const musicVolume = progress.musicVolume ?? DEFAULT_VOLUME_SETTINGS.musicVolume;
@@ -174,6 +197,7 @@ export default function App() {
       sandhiProgress,
       isTreeStarFinale: Boolean(activeLevel.isTreeStarFinale),
       treeStarProgress,
+      lanternSkin: equippedLanternSkin,
     };
   }, [
     screen,
@@ -190,6 +214,7 @@ export default function App() {
     beatState.phase,
     sandhiProgress,
     treeStarProgress,
+    equippedLanternSkin,
   ]);
 
   // Sync audio mute & volume settings
@@ -255,13 +280,19 @@ export default function App() {
     }
   }, [theme.bgDeep]);
 
-  // Level timer: ticks only while actively playing and unpaused
+  // Level timer: ticks while playing and unpaused, unless paused by Time Freeze
   useEffect(() => {
     if (screen !== 'play' || paused || levelComplete) {
       return;
     }
     const id = window.setInterval(() => {
-      setElapsedSeconds((sec) => sec + 1);
+      setFreezeSecondsRemaining((freeze) => {
+        if (freeze > 0) {
+          return freeze - 1;
+        }
+        setElapsedSeconds((sec) => sec + 1);
+        return 0;
+      });
     }, 1000);
     return () => window.clearInterval(id);
   }, [screen, paused, levelComplete]);
@@ -349,6 +380,9 @@ export default function App() {
     setSandhiProgress(0);
     setTreeStarProgress(0);
     setHintCoord(null);
+    setFreeUndoRemaining(FREE_UNDOS_PER_STAGE);
+    setFreezeSecondsRemaining(0);
+    setSparkUsed(false);
     setLevelComplete(false);
     setEarnedStars(0);
     setPaused(false);
@@ -371,6 +405,9 @@ export default function App() {
     setSandhiProgress(0);
     setTreeStarProgress(0);
     setHintCoord(null);
+    setFreeUndoRemaining(FREE_UNDOS_PER_STAGE);
+    setFreezeSecondsRemaining(0);
+    setSparkUsed(false);
     setLevelComplete(false);
     setEarnedStars(0);
     setPaused(false);
@@ -389,6 +426,9 @@ export default function App() {
     setMoves(0);
     setElapsedSeconds(0);
     setHintCoord(null);
+    setFreeUndoRemaining(FREE_UNDOS_PER_STAGE);
+    setFreezeSecondsRemaining(0);
+    setSparkUsed(false);
     setLevelComplete(false);
     setEarnedStars(0);
     setPaused(false);
@@ -472,6 +512,9 @@ export default function App() {
     setSandhiProgress(0);
     setTreeStarProgress(0);
     setHintCoord(null);
+    setFreeUndoRemaining(FREE_UNDOS_PER_STAGE);
+    setFreezeSecondsRemaining(0);
+    setSparkUsed(false);
     setLevelComplete(false);
     setEarnedStars(0);
     setPaused(false);
@@ -480,21 +523,115 @@ export default function App() {
   const handleUndo = useCallback(() => {
     if (paused || levelComplete) return;
     if (tutorialStep !== null && tutorialStep !== 'undo') return;
-    setHistory((prevHistory) => {
-      if (prevHistory.length === 0) return prevHistory;
-      const previousBoard = prevHistory[prevHistory.length - 1];
-      setBoardTiles(cloneTiles(previousBoard));
-      setMoves((m) => Math.max(0, m - 1));
-      setHintCoord(null);
-      audioManager.playTap();
-      if (tutorialStep === 'undo') {
-        setTutorialStep((curr) =>
-          curr ? advanceTutorial(curr, { type: 'undo-used' }) : null,
-        );
+    if (history.length === 0) return;
+
+    if (tutorialStep === null) {
+      if (freeUndoRemaining > 0) {
+        setFreeUndoRemaining((n) => Math.max(0, n - 1));
+      } else if (toolInventory.extraUndo > 0) {
+        setProgress((prev) => consumeTool(prev, 'extraUndo').progress);
+      } else {
+        return;
       }
-      return prevHistory.slice(0, -1);
+    }
+
+    const previousBoard = history[history.length - 1];
+    setHistory((prevHistory) => prevHistory.slice(0, -1));
+    setBoardTiles(cloneTiles(previousBoard));
+    setMoves((m) => Math.max(0, m - 1));
+    setHintCoord(null);
+    audioManager.playTap();
+    if (tutorialStep === 'undo') {
+      setTutorialStep((curr) =>
+        curr ? advanceTutorial(curr, { type: 'undo-used' }) : null,
+      );
+    }
+  }, [
+    paused,
+    levelComplete,
+    tutorialStep,
+    history,
+    freeUndoRemaining,
+    toolInventory.extraUndo,
+  ]);
+
+  const handleUseExtraUndo = useCallback(() => {
+    if (paused || levelComplete || tutorialStep !== null) return;
+    if (history.length === 0 || toolInventory.extraUndo <= 0) return;
+    setProgress((prev) => consumeTool(prev, 'extraUndo').progress);
+    const previousBoard = history[history.length - 1];
+    setHistory((prevHistory) => prevHistory.slice(0, -1));
+    setBoardTiles(cloneTiles(previousBoard));
+    setMoves((m) => Math.max(0, m - 1));
+    setHintCoord(null);
+    audioManager.playTap();
+  }, [paused, levelComplete, tutorialStep, history, toolInventory.extraUndo]);
+
+  const handleUseSparkHint = useCallback(() => {
+    if (paused || levelComplete || tutorialStep !== null) return;
+    if (toolInventory.sparkHint <= 0) return;
+    const target = findHintTile(activeLevel, boardTiles);
+    if (!target || !activeLevel.solution) return;
+    const desired = activeLevel.solution[tileKey(target.col, target.row)];
+    if (!desired) return;
+
+    setProgress((prev) => consumeTool(prev, 'sparkHint').progress);
+    const snapshot = cloneTiles(boardTiles);
+    const next = boardTiles.map((tile) =>
+      tile.col === target.col && tile.row === target.row
+        ? { ...tile, orientation: desired }
+        : { ...tile },
+    );
+    setHistory((h) => [...h, snapshot]);
+    setBoardTiles(next);
+    setHintCoord(target);
+    setSparkUsed(true);
+    audioManager.playTarget();
+  }, [paused, levelComplete, tutorialStep, toolInventory.sparkHint, activeLevel, boardTiles]);
+
+  const handleUseTimeFreeze = useCallback(() => {
+    if (paused || levelComplete || tutorialStep !== null) return;
+    if (toolInventory.timeFreeze <= 0 || freezeSecondsRemaining > 0) return;
+    setProgress((prev) => consumeTool(prev, 'timeFreeze').progress);
+    setFreezeSecondsRemaining(TIME_FREEZE_DURATION_SECONDS);
+    audioManager.playWorldChime();
+  }, [
+    paused,
+    levelComplete,
+    tutorialStep,
+    toolInventory.timeFreeze,
+    freezeSecondsRemaining,
+  ]);
+
+  const handleUnlockSkin = useCallback((skinId: LanternSkinId) => {
+    setProgress((prev) => {
+      const res = unlockLanternSkin(prev, skinId);
+      if (res.ok) {
+        audioManager.playWorldChime();
+      }
+      return res.progress;
     });
-  }, [paused, levelComplete, tutorialStep]);
+  }, []);
+
+  const handleEquipSkin = useCallback((skinId: LanternSkinId) => {
+    setProgress((prev) => {
+      const res = equipLanternSkin(prev, skinId);
+      if (res.ok) {
+        audioManager.playTap();
+      }
+      return res.progress;
+    });
+  }, []);
+
+  const handleCraftTool = useCallback((toolId: ToolId) => {
+    setProgress((prev) => {
+      const res = craftToolWithStars(prev, toolId);
+      if (res.ok) {
+        audioManager.playTarget();
+      }
+      return res.progress;
+    });
+  }, []);
 
   const handleHint = useCallback(() => {
     if (paused || levelComplete) return;
@@ -613,7 +750,7 @@ export default function App() {
     ) {
       return;
     }
-    if (trace.allReceiversLit && moves > 0) {
+    if (trace.allReceiversLit && (moves > 0 || sparkUsed)) {
       completionHandledRef.current = true;
       const stars = calculateStarRating(moves, activeLevel.parMoves);
       if (activeLevel.isTreeStarFinale) {
@@ -631,16 +768,18 @@ export default function App() {
           prev,
           activeLevel.id,
           stars,
-          moves,
+          Math.max(1, moves),
           nextLevel?.id,
         ),
       );
     }
   }, [
     screen,
+    tutorialStep,
     levelComplete,
     trace.allReceiversLit,
     moves,
+    sparkUsed,
     activeLevel,
   ]);
 
@@ -834,6 +973,9 @@ export default function App() {
             setScreen('landing');
           }}
           onToggleMute={handleToggleMute}
+          onUnlockSkin={handleUnlockSkin}
+          onEquipSkin={handleEquipSkin}
+          onCraftTool={handleCraftTool}
         />
       ) : null}
 
@@ -869,9 +1011,11 @@ export default function App() {
         <PlayScreen
           level={activeLevel}
           theme={theme}
+          progress={progress}
           muted={progress.muted}
           paused={paused}
           completed={levelComplete}
+          beamSegments={trace.segments}
           moves={moves}
           elapsedSeconds={elapsedSeconds}
           litTargets={trace.litReceivers.length}
@@ -881,6 +1025,9 @@ export default function App() {
           beatPhase={hasGates ? beatState.phase : 0}
           sandhiLitCount={Math.round(sandhiProgress * 108)}
           canUndo={history.length > 0}
+          freeUndoRemaining={freeUndoRemaining}
+          toolInventory={toolInventory}
+          freezeSecondsRemaining={freezeSecondsRemaining}
           hintActive={hintCoord !== null}
           hintAvailable={hintAvailable}
           earnedStars={earnedStars}
@@ -892,6 +1039,12 @@ export default function App() {
           onToggleMute={handleToggleMute}
           onUndo={handleUndo}
           onHint={handleHint}
+          onUseSparkHint={handleUseSparkHint}
+          onUseTimeFreeze={handleUseTimeFreeze}
+          onUseExtraUndo={handleUseExtraUndo}
+          onUnlockSkin={handleUnlockSkin}
+          onEquipSkin={handleEquipSkin}
+          onCraftTool={handleCraftTool}
           onRestart={handleRestartLevel}
           onTogglePause={() => setPaused((p) => !p)}
           onNextLevel={handleNextLevel}

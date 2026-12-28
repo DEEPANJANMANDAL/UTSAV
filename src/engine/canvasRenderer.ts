@@ -1,4 +1,5 @@
 import type { WorldTheme } from '../styles/theme';
+import { getLanternSkinDef } from './collectibles';
 import { tileKey } from './lightPath';
 import type { ParallaxOffset } from './parallax';
 import {
@@ -9,6 +10,7 @@ import {
 import type {
   Direction,
   GridCoord,
+  LanternSkinId,
   LightColor,
   TileConfig,
   TraceResult,
@@ -37,6 +39,7 @@ export interface CanvasBoardState {
   sandhiProgress?: number;
   isTreeStarFinale?: boolean;
   treeStarProgress?: number;
+  lanternSkin?: LanternSkinId;
 }
 
 function getLightPalette(
@@ -182,7 +185,7 @@ export function computeBoardLayout(
   const isCompact = viewWidth < 640;
   const sideMargin = isCompact ? 22 : 48;
   const topReserve = isCompact ? 124 : 132;
-  const bottomReserve = isCompact ? 104 : 96;
+  const bottomReserve = isCompact ? 128 : 118;
 
   const availW = Math.max(200, viewWidth - sideMargin * 2);
   const availH = Math.max(200, viewHeight - topReserve - bottomReserve);
@@ -461,6 +464,8 @@ function drawBoard(
   const wrongColorSet = new Set(board.trace.wrongColorReceivers);
   const gateIsOpen = board.gateOpen ?? true;
   const beatPhase = board.beatPhase ?? 0;
+  const activeSkinId = board.lanternSkin ?? 'classic-brass';
+  const skinDef = getLanternSkinDef(activeSkinId);
 
   for (const tile of board.tiles) {
     const cx = originX + (tile.col + 0.5) * tileSize;
@@ -609,37 +614,101 @@ function drawBoard(
     } else if (tile.kind === 'emitter') {
       const angle = drawDirectionAngle(tile.direction ?? 'right');
       const flicker = 0.92 + Math.sin(time * 7.2) * 0.08;
+      const isCustomSkin = activeSkinId !== 'classic-brass';
       const glow = ctx.createRadialGradient(
         cx,
         cy,
         2,
         cx,
         cy,
-        tileSize * 0.54 * flicker,
+        tileSize * 0.56 * flicker,
       );
-      glow.addColorStop(0, theme.beamCore);
-      glow.addColorStop(0.35, theme.emitterColor);
+      glow.addColorStop(0, isCustomSkin ? skinDef.flameCore : theme.beamCore);
+      glow.addColorStop(0.38, isCustomSkin ? skinDef.glowColor : theme.emitterColor);
       glow.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(cx, cy, tileSize * 0.54 * flicker, 0, Math.PI * 2);
+      ctx.arc(cx, cy, tileSize * 0.56 * flicker, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(angle);
-      // Neutral brass housing on Christmas so red stays exclusively for red light/baubles
-      ctx.fillStyle = theme.id === 'christmas' ? theme.accent : theme.secondaryAccent;
-      ctx.strokeStyle = theme.beamCore;
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(0, 0, tileSize * 0.25, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+
+      const housingFill =
+        activeSkinId === 'classic-brass'
+          ? theme.id === 'christmas'
+            ? theme.accent
+            : theme.secondaryAccent
+          : skinDef.bodyColor;
+      const housingRim =
+        activeSkinId === 'classic-brass' ? theme.beamCore : skinDef.rimColor;
+
+      if (activeSkinId === 'lotus-copper') {
+        // 6 sculpted copper lotus petals framing the lantern emitter
+        ctx.fillStyle = skinDef.bodyColor;
+        ctx.strokeStyle = skinDef.rimColor;
+        ctx.lineWidth = 1.2;
+        for (let p = 0; p < 6; p += 1) {
+          const pa = (Math.PI * 2 * p) / 6;
+          ctx.save();
+          ctx.rotate(pa);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(tileSize * 0.24, -tileSize * 0.14, tileSize * 0.34, 0);
+          ctx.quadraticCurveTo(tileSize * 0.24, tileSize * 0.14, 0, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (activeSkinId === 'pandal-crimson') {
+        // Octagonal pandal brass-trimmed vermilion cage
+        const cr = tileSize * 0.29;
+        ctx.fillStyle = skinDef.bodyColor;
+        ctx.strokeStyle = skinDef.rimColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let v = 0; v < 8; v += 1) {
+          const va = (Math.PI * 2 * v) / 8 + Math.PI / 8;
+          const vx = Math.cos(va) * cr;
+          const vy = Math.sin(va) * cr;
+          if (v === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (activeSkinId === 'frost-prism') {
+        // Faceted hexagonal arctic glass prism housing
+        const cr = tileSize * 0.3;
+        ctx.fillStyle = skinDef.bodyColor;
+        ctx.strokeStyle = skinDef.rimColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let v = 0; v < 6; v += 1) {
+          const va = (Math.PI * 2 * v) / 6;
+          const vx = Math.cos(va) * cr;
+          const vy = Math.sin(va) * cr;
+          if (v === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Classic brass round housing
+        ctx.fillStyle = housingFill;
+        ctx.strokeStyle = housingRim;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, tileSize * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
 
       // Teardrop flame pointing along beam direction
       const fLen = tileSize * 0.22 * flicker;
-      ctx.fillStyle = theme.beamCore;
+      ctx.fillStyle = isCustomSkin ? skinDef.flameCore : theme.beamCore;
       ctx.beginPath();
       ctx.moveTo(tileSize * 0.3, 0);
       ctx.quadraticCurveTo(0, -tileSize * 0.14, -fLen * 0.6, 0);
@@ -685,14 +754,23 @@ function drawBoard(
         drawStarPolygon(ctx, outerR * 0.42, innerR * 0.38, 4);
         ctx.fill();
       } else if (theme.id === 'diwali' || theme.id === 'durga-puja') {
-        // Traditional clay diya / brass pradeep lamp bowl
+        // Traditional clay diya / collectible lantern bowl
         const r = tileSize * 0.28;
-        ctx.fillStyle = isLit
-          ? theme.id === 'durga-puja'
-            ? '#D4A14B'
-            : '#D97736'
-          : theme.receiverColor;
-        ctx.strokeStyle = isLit ? theme.beamCore : theme.surfaceBorderStrong;
+        const customBody =
+          activeSkinId !== 'classic-brass'
+            ? skinDef.bodyColor
+            : theme.id === 'durga-puja'
+              ? '#D4A14B'
+              : '#D97736';
+        const customRim =
+          activeSkinId !== 'classic-brass' ? skinDef.rimColor : '#F8D486';
+
+        ctx.fillStyle = isLit ? customBody : theme.receiverColor;
+        ctx.strokeStyle = isLit
+          ? customRim
+          : activeSkinId !== 'classic-brass'
+            ? skinDef.bodyColor
+            : theme.surfaceBorderStrong;
         ctx.lineWidth = isLit ? 2 : 1.6;
         ctx.beginPath();
         ctx.moveTo(-r, 2);
@@ -703,7 +781,7 @@ function drawBoard(
         ctx.stroke();
 
         // Lamp rim lip
-        ctx.fillStyle = isLit ? '#F8D486' : 'rgba(245, 185, 86, 0.35)';
+        ctx.fillStyle = isLit ? customRim : 'rgba(245, 185, 86, 0.35)';
         ctx.beginPath();
         ctx.ellipse(0, 2, r, r * 0.22, 0, 0, Math.PI * 2);
         ctx.fill();

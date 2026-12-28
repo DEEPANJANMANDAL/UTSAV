@@ -1,5 +1,11 @@
 import { clampVolume, DEFAULT_VOLUME_SETTINGS } from '../audio/audioConfig';
 import { WORLD_ORDER, type WorldId } from '../styles/theme';
+import {
+  DEFAULT_TOOL_INVENTORY,
+  getEquippedSkin,
+  getToolInventory,
+  getUnlockedSkins,
+} from './collectibles';
 import type { SavedProgress } from './types';
 
 export const PROGRESS_STORAGE_KEY = 'utsav_path_of_light_progress_v1';
@@ -16,6 +22,10 @@ export const DEFAULT_PROGRESS: SavedProgress = {
   unlockedLevelIds: [],
   bestStarsByLevel: {},
   bestMovesByLevel: {},
+  spentStars: 0,
+  unlockedLanternSkins: ['classic-brass'],
+  equippedLanternSkin: 'classic-brass',
+  toolInventory: { ...DEFAULT_TOOL_INVENTORY },
 };
 
 function isValidWorldId(value: unknown): value is WorldId {
@@ -57,6 +67,10 @@ export function createEmptyProgress(): SavedProgress {
     unlockedLevelIds: [],
     bestStarsByLevel: {},
     bestMovesByLevel: {},
+    spentStars: 0,
+    unlockedLanternSkins: ['classic-brass'],
+    equippedLanternSkin: 'classic-brass',
+    toolInventory: { ...DEFAULT_TOOL_INVENTORY },
   };
 }
 
@@ -111,6 +125,19 @@ export function loadProgress(): SavedProgress {
       return createEmptyProgress();
     }
     const parsed = JSON.parse(raw) as Partial<SavedProgress>;
+    const unlockedSkins = getUnlockedSkins(parsed as SavedProgress);
+    const equippedSkin = getEquippedSkin({
+      ...createEmptyProgress(),
+      unlockedLanternSkins: unlockedSkins,
+      equippedLanternSkin: parsed.equippedLanternSkin,
+    });
+    const spentStars =
+      typeof parsed.spentStars === 'number' &&
+      Number.isFinite(parsed.spentStars) &&
+      parsed.spentStars >= 0
+        ? Math.floor(parsed.spentStars)
+        : 0;
+
     return {
       muted: Boolean(parsed.muted),
       masterVolume:
@@ -134,6 +161,10 @@ export function loadProgress(): SavedProgress {
       unlockedLevelIds: sanitizeStringArray(parsed.unlockedLevelIds),
       bestStarsByLevel: sanitizeNumberRecord(parsed.bestStarsByLevel),
       bestMovesByLevel: sanitizeNumberRecord(parsed.bestMovesByLevel),
+      spentStars,
+      unlockedLanternSkins: unlockedSkins,
+      equippedLanternSkin: equippedSkin,
+      toolInventory: getToolInventory(parsed as SavedProgress),
     };
   } catch {
     return createEmptyProgress();
