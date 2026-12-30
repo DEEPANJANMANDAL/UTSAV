@@ -5,13 +5,15 @@ import {
   Calendar,
   ChevronRight,
   Compass,
+  Layers,
   Settings,
   Star,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { EquipmentGuideModal } from '../components/EquipmentGuideModal';
 import { FestivalCharacter } from '../components/FestivalCharacters';
-import { StatsModal, VaultModal } from '../components/LobbyModals';
+import { VaultModal } from '../components/LobbyModals';
 import { WorldGlyph } from '../components/WorldGlyph';
 import {
   getCharacterDialogue,
@@ -48,6 +50,7 @@ interface TitleScreenProps {
   onSelectWorld: (worldId: WorldId) => void;
   onPreviewWorld?: (worldId: WorldId) => void;
   onStartDaily: () => void;
+  onOpenStats: () => void;
   onOpenSettings: () => void;
   onOpenTutorial: () => void;
   onOpenLanding?: () => void;
@@ -67,6 +70,7 @@ export function TitleScreen({
   onSelectWorld,
   onPreviewWorld,
   onStartDaily,
+  onOpenStats,
   onOpenSettings,
   onOpenTutorial,
   onOpenLanding,
@@ -75,7 +79,8 @@ export function TitleScreen({
   onEquipSkin,
   onCraftTool,
 }: TitleScreenProps) {
-  const [activeModal, setActiveModal] = useState<'vault' | 'stats' | null>(null);
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [equipmentOpen, setEquipmentOpen] = useState(false);
   const [featuredCharacterId, setFeaturedCharacterId] = useState<CharacterId>(
     () => getCharacterForWorld(activeWorldId).id,
   );
@@ -136,7 +141,7 @@ export function TitleScreen({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setActiveModal('stats')}
+            onClick={() => onOpenStats()}
             aria-label={`Total stars ${stats.earnedStars} of ${stats.maxStars}`}
             className="tabular-nums flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-transform active:scale-95"
             style={{
@@ -431,14 +436,14 @@ export function TitleScreen({
           </span>
         </button>
 
-        {/* 4-column quick-action row: Vault, Stats, Tutorial, Settings */}
+        {/* 5-column quick-action row: Vault, Stats, Gear, Tutorial, Settings */}
         <nav
           aria-label="Lobby menu"
-          className="grid grid-cols-4 gap-2"
+          className="grid grid-cols-5 gap-1.5"
         >
           <button
             type="button"
-            onClick={() => setActiveModal('vault')}
+            onClick={() => setVaultOpen(true)}
             className="flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold tracking-wide transition-transform active:scale-95"
             style={{
               backgroundColor: theme.surfaceElevated,
@@ -452,7 +457,10 @@ export function TitleScreen({
 
           <button
             type="button"
-            onClick={() => setActiveModal('stats')}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onOpenStats();
+            }}
             className="flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold tracking-wide transition-transform active:scale-95"
             style={{
               backgroundColor: theme.surfaceElevated,
@@ -462,6 +470,20 @@ export function TitleScreen({
           >
             <BarChart3 className="h-4 w-4" style={{ color: theme.accent }} />
             <span>Stats</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setEquipmentOpen(true)}
+            className="flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold tracking-wide transition-transform active:scale-95"
+            style={{
+              backgroundColor: theme.surfaceElevated,
+              borderColor: theme.surfaceBorder,
+              color: theme.textPrimary,
+            }}
+          >
+            <Layers className="h-4 w-4" style={{ color: theme.accent }} />
+            <span>Gear</span>
           </button>
 
           <button
@@ -500,7 +522,7 @@ export function TitleScreen({
         </nav>
       </section>
 
-      {activeModal === 'vault' ? (
+      {vaultOpen ? (
         <VaultModal
           theme={theme}
           badges={badges}
@@ -508,15 +530,14 @@ export function TitleScreen({
           onUnlockSkin={onUnlockSkin}
           onEquipSkin={onEquipSkin}
           onCraftTool={onCraftTool}
-          onClose={() => setActiveModal(null)}
+          onClose={() => setVaultOpen(false)}
         />
       ) : null}
 
-      {activeModal === 'stats' ? (
-        <StatsModal
+      {equipmentOpen ? (
+        <EquipmentGuideModal
           theme={theme}
-          stats={stats}
-          onClose={() => setActiveModal(null)}
+          onClose={() => setEquipmentOpen(false)}
         />
       ) : null}
     </main>

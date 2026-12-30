@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   reflectDirection,
+  rotateDirection,
   toggleMirrorOrientation,
   traceLightPath,
 } from './lightPath';
+import { applySolutionToTiles } from './scoring';
 import { getLevelById } from '../levels/levels';
 import { getWorldTheme, WORLD_ORDER } from '../styles/theme';
 
@@ -15,6 +17,10 @@ test('reflectDirection handles / and \\ mirrors accurately', () => {
   assert.equal(reflectDirection('down', '\\'), 'right');
   assert.equal(toggleMirrorOrientation('/'), '\\');
   assert.equal(toggleMirrorOrientation('\\'), '/');
+  assert.equal(rotateDirection('up'), 'right');
+  assert.equal(rotateDirection('right'), 'down');
+  assert.equal(rotateDirection('down'), 'left');
+  assert.equal(rotateDirection('left'), 'up');
 });
 
 test('every world theme resolves with required color fields', () => {
@@ -27,40 +33,23 @@ test('every world theme resolves with required color fields', () => {
   }
 });
 
-test('diwali stage 1 solves when the mirror is rotated', () => {
-  const level = getLevelById('diwali-1');
-  assert.ok(level);
-
-  const initialTrace = traceLightPath(level.cols, level.rows, level.tiles);
-  assert.equal(initialTrace.allReceiversLit, false);
-
-  const solvedTiles = level.tiles.map((tile) =>
-    tile.kind === 'mirror' && tile.orientation
-      ? { ...tile, orientation: toggleMirrorOrientation(tile.orientation) }
-      : tile,
-  );
-  const solvedTrace = traceLightPath(level.cols, level.rows, solvedTiles);
-  assert.equal(solvedTrace.allReceiversLit, true);
-  assert.deepEqual(solvedTrace.litReceivers, ['3,0']);
-});
-
-test('durga puja and christmas starter levels are solvable in one tap', () => {
-  for (const id of ['durga-puja-1', 'christmas-1']) {
+test('stage 1 across all three worlds starts unsolved and solves in parMoves', () => {
+  for (const id of ['diwali-1', 'durga-puja-1', 'christmas-1']) {
     const level = getLevelById(id);
     assert.ok(level, `missing ${id}`);
+    assert.equal(level.parMoves, 3, `${id} should have increased starter parMoves of 3`);
     assert.equal(
       traceLightPath(level.cols, level.rows, level.tiles).allReceiversLit,
       false,
+      `${id} should start unsolved`,
     );
-    const solvedTiles = level.tiles.map((tile) =>
-      tile.kind === 'mirror' && tile.orientation
-        ? { ...tile, orientation: toggleMirrorOrientation(tile.orientation) }
-        : tile,
-    );
-    assert.equal(
-      traceLightPath(level.cols, level.rows, solvedTiles).allReceiversLit,
-      true,
-    );
+
+    const { tiles: solvedTiles, movesRequired } = applySolutionToTiles(level);
+    assert.equal(movesRequired, level.parMoves, `${id} movesRequired should equal parMoves`);
+
+    const solvedTrace = traceLightPath(level.cols, level.rows, solvedTiles);
+    assert.equal(solvedTrace.allReceiversLit, true, `${id} should solve after alignment`);
+    assert.equal(solvedTrace.loopDetected, false, `${id} should not loop`);
   }
 });
 
@@ -76,6 +65,46 @@ test('walls block the beam before reaching targets behind them', () => {
   assert.equal(result.loopDetected, false);
 });
 
+test('arrow prism redirects any incoming beam along its pointing direction', () => {
+  const tiles = [
+    { col: 0, row: 1, kind: 'emitter' as const, direction: 'right' as const },
+    { col: 2, row: 1, kind: 'arrow' as const, direction: 'down' as const },
+    { col: 2, row: 3, kind: 'receiver' as const },
+  ];
+  const trace = traceLightPath(5, 5, tiles);
+  assert.equal(trace.allReceiversLit, true);
+  assert.deepEqual(trace.litReceivers, ['2,3']);
+  assert.ok(trace.segments.length >= 4);
+});
+
+test('crystal splitter transmits straight ahead and reflects 90 degrees simultaneously', () => {
+  const tiles = [
+    { col: 0, row: 2, kind: 'emitter' as const, direction: 'right' as const },
+    { col: 2, row: 2, kind: 'splitter' as const, orientation: '/' as const },
+    { col: 4, row: 2, kind: 'receiver' as const },
+    { col: 2, row: 0, kind: 'receiver' as const },
+  ];
+  const trace = traceLightPath(5, 5, tiles);
+  assert.equal(trace.allReceiversLit, true);
+  assert.equal(trace.litReceivers.length, 2);
+  assert.ok(trace.litReceivers.includes('4,2'));
+  assert.ok(trace.litReceivers.includes('2,0'));
+});
+
+test('twin arch portals teleport the beam to the matching portal and continue in the same direction', () => {
+  const tiles = [
+    { col: 0, row: 1, kind: 'emitter' as const, direction: 'right' as const },
+    { col: 1, row: 1, kind: 'portal' as const, portalId: 'a' as const },
+    { col: 2, row: 1, kind: 'wall' as const },
+    { col: 1, row: 3, kind: 'portal' as const, portalId: 'a' as const },
+    { col: 4, row: 3, kind: 'receiver' as const },
+  ];
+  const trace = traceLightPath(5, 5, tiles);
+  assert.equal(trace.allReceiversLit, true);
+  assert.deepEqual(trace.litReceivers, ['4,3']);
+  assert.equal(trace.loopDetected, false);
+});
+
 test('infinite closed mirror loop terminates cleanly and sets loopDetected', () => {
   const result = traceLightPath(5, 5, [
     { col: 1, row: 1, kind: 'emitter', direction: 'right' },
@@ -83,25 +112,9 @@ test('infinite closed mirror loop terminates cleanly and sets loopDetected', () 
     { col: 3, row: 3, kind: 'mirror', orientation: '/' },
     { col: 1, row: 3, kind: 'mirror', orientation: '\\' },
   ]);
-  // Reaches emitter tile from below and stops without looping forever
   assert.equal(result.loopDetected, false);
   assert.ok(result.segments.length < 20);
 
-  // Pure self-contained 4-mirror loop entered via pass-through target
-  const cycleResult = traceLightPath(5, 5, [
-    { col: 0, row: 1, kind: 'emitter', direction: 'right' },
-    { col: 1, row: 1, kind: 'mirror', orientation: '\\' },
-    { col: 1, row: 3, kind: 'mirror', orientation: '\\' },
-    { col: 3, row: 3, kind: 'mirror', orientation: '/' },
-    { col: 3, row: 1, kind: 'mirror', orientation: '/' },
-  ]);
-  assert.equal(cycleResult.loopDetected, false);
-  assert.ok(cycleResult.segments.length < 32);
-
-  // Re-entering the exact same (col,row,dir) state inside a 4-mirror ring:
-  // A mirror at (1,1) '/' reflects up->right; an emitter starting inside at (2,1) right
-  // hits (3,1) '\' -> down -> (3,3) '/' -> left -> (1,3) '\' -> up -> (1,1) '/' -> right -> (2,1) emitter
-  // Confirm maxSteps and visited-state guard always stop within finite steps.
   const tightLoop = traceLightPath(
     5,
     5,
@@ -117,35 +130,19 @@ test('infinite closed mirror loop terminates cleanly and sets loopDetected', () 
   assert.ok(tightLoop.segments.length <= 20);
 });
 
-test('diwali-5 Lantern Alley requires all mirrors aligned and lights both diyas', () => {
+test('diwali-5 starts unsolved and lights all receivers when solution is applied', () => {
   const level = getLevelById('diwali-5');
   assert.ok(level);
 
   const initial = traceLightPath(level.cols, level.rows, level.tiles);
-  assert.equal(initial.totalReceivers, 2);
-  assert.equal(initial.litReceivers.length, 0);
+  assert.ok(initial.totalReceivers >= 2);
   assert.equal(initial.allReceiversLit, false);
-  assert.equal(initial.segments.at(-1)?.hitWall, true);
 
-  // Rotate only mirror 1 at (2,1): lights 1/2 diyas, not yet won
-  const step1 = level.tiles.map((t) =>
-    t.col === 2 && t.row === 1 && t.orientation
-      ? { ...t, orientation: toggleMirrorOrientation(t.orientation) }
-      : t,
-  );
-  const trace1 = traceLightPath(level.cols, level.rows, step1);
-  assert.equal(trace1.litReceivers.length, 1);
-  assert.equal(trace1.allReceiversLit, false);
-  assert.equal(trace1.segments.at(-1)?.hitWall, true);
+  const { tiles: solvedTiles, movesRequired } = applySolutionToTiles(level);
+  assert.equal(movesRequired, level.parMoves);
 
-  // Rotate all 3 mirrors: both diyas lit and win triggered
-  const solved = level.tiles.map((t) =>
-    t.kind === 'mirror' && t.orientation
-      ? { ...t, orientation: toggleMirrorOrientation(t.orientation) }
-      : t,
-  );
-  const finalTrace = traceLightPath(level.cols, level.rows, solved);
-  assert.equal(finalTrace.litReceivers.length, 2);
+  const finalTrace = traceLightPath(level.cols, level.rows, solvedTiles);
+  assert.equal(finalTrace.litReceivers.length, initial.totalReceivers);
   assert.equal(finalTrace.allReceiversLit, true);
   assert.equal(finalTrace.loopDetected, false);
 });

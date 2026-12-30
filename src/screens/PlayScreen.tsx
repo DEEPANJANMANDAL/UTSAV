@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Layers,
   Lightbulb,
   RotateCcw,
   Snowflake,
   Sparkles,
   Undo2,
 } from 'lucide-react';
+import { EquipmentGuideModal } from '../components/EquipmentGuideModal';
 import { FestivalCharacter } from '../components/FestivalCharacters';
 import { VaultModal } from '../components/LobbyModals';
 import { PostcardModal } from '../components/PostcardModal';
@@ -18,9 +20,11 @@ import {
   resolveCharacterMood,
 } from '../engine/characters';
 import { computeBoardLayout } from '../engine/canvasRenderer';
+import { PUZZLE_EQUIPMENT } from '../engine/equipment';
 import { getVaultBadges } from '../engine/lobby';
 import { formatTimer } from '../engine/scoring';
 import type { PostcardArtStyle } from '../engine/postcardArt';
+import { getStageTutorialConfig } from '../engine/stageTutorial';
 import { TUTORIAL_STEPS, type TutorialStep } from '../engine/tutorial';
 import type {
   BeamSegment,
@@ -60,6 +64,9 @@ interface PlayScreenProps {
   bestMoves?: number;
   hasNextLevel: boolean;
   tutorialStep?: TutorialStep | null;
+  stageDemoActive?: boolean;
+  stageDemoAvailable?: boolean;
+  stageDemoPlaying?: boolean;
   reducedMotion?: boolean;
   onBack: () => void;
   onToggleMute: () => void;
@@ -79,6 +86,9 @@ interface PlayScreenProps {
   onSkipTutorial?: () => void;
   onReplayTutorial?: () => void;
   onFinishTutorial?: () => void;
+  onWatchStageDemo?: () => void;
+  onDismissStageDemo?: () => void;
+  onOpenStageDemo?: () => void;
   onSavePostcard?: (style: PostcardArtStyle) => void;
 }
 
@@ -108,6 +118,9 @@ export function PlayScreen({
   bestMoves,
   hasNextLevel,
   tutorialStep = null,
+  stageDemoActive = false,
+  stageDemoAvailable = false,
+  stageDemoPlaying = false,
   reducedMotion = false,
   onBack,
   onToggleMute,
@@ -127,6 +140,9 @@ export function PlayScreen({
   onSkipTutorial,
   onReplayTutorial,
   onFinishTutorial,
+  onWatchStageDemo,
+  onDismissStageDemo,
+  onOpenStageDemo,
   onSavePostcard,
 }: PlayScreenProps) {
   const world = getWorldInfo(level.worldId);
@@ -139,8 +155,13 @@ export function PlayScreen({
     tutorialStep && tutorialStep !== 'complete'
       ? TUTORIAL_STEPS[tutorialStep]
       : null;
+  const stageDemoConfig = useMemo(
+    () => (!isTutorial ? getStageTutorialConfig(level) : null),
+    [isTutorial, level],
+  );
   const [postcardOpen, setPostcardOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
+  const [equipmentOpen, setEquipmentOpen] = useState(false);
   const vaultBadges = getVaultBadges(progress, LEVELS);
 
   useEffect(() => {
@@ -163,34 +184,59 @@ export function PlayScreen({
     dir: 'up' | 'down';
   } | null>(null);
 
+  const demoCol =
+    stageDemoActive && stageDemoConfig && !completed
+      ? stageDemoConfig.targetCoord.col
+      : null;
+  const demoRow =
+    stageDemoActive && stageDemoConfig && !completed
+      ? stageDemoConfig.targetCoord.row
+      : null;
+
   useEffect(() => {
-    if (!activeStepMeta || paused) {
-      setHandPos(null);
+    const tutorialCoord = activeStepMeta?.coord ?? null;
+    const coordCol = tutorialCoord?.col ?? demoCol;
+    const coordRow = tutorialCoord?.row ?? demoRow;
+
+    if ((!activeStepMeta && coordCol === null) || paused) {
+      setHandPos((prev) => (prev === null ? prev : null));
       return;
     }
 
+    const updateIfChanged = (next: { x: number; y: number; dir: 'up' | 'down' }) => {
+      setHandPos((prev) =>
+        prev &&
+        Math.abs(prev.x - next.x) < 0.5 &&
+        Math.abs(prev.y - next.y) < 0.5 &&
+        prev.dir === next.dir
+          ? prev
+          : next,
+      );
+    };
+
     const computePos = () => {
-      if (activeStepMeta.coord) {
+      if (coordCol !== null && coordRow !== null) {
         const layout = computeBoardLayout(
           window.innerWidth,
           window.innerHeight,
           level.cols,
           level.rows,
         );
-        setHandPos({
-          x: layout.originX + (activeStepMeta.coord.col + 0.5) * layout.tileSize,
-          y: layout.originY + (activeStepMeta.coord.row + 0.5) * layout.tileSize,
+        updateIfChanged({
+          x: layout.originX + (coordCol + 0.5) * layout.tileSize,
+          y: layout.originY + (coordRow + 0.5) * layout.tileSize,
           dir: 'up',
         });
         return;
       }
+      if (!activeStepMeta) return;
       const targetEl =
         activeStepMeta.target === 'undo'
           ? undoBtnRef.current
           : hintBtnRef.current;
       if (targetEl) {
         const rect = targetEl.getBoundingClientRect();
-        setHandPos({
+        updateIfChanged({
           x: rect.left + rect.width / 2,
           y: rect.top + 8,
           dir: 'down',
@@ -205,7 +251,14 @@ export function PlayScreen({
       window.clearTimeout(timer);
       window.removeEventListener('resize', computePos);
     };
-  }, [activeStepMeta, level.cols, level.rows, paused]);
+  }, [
+    activeStepMeta,
+    demoCol,
+    demoRow,
+    level.cols,
+    level.rows,
+    paused,
+  ]);
 
   const hasAnyUndoCharge = freeUndoRemaining > 0 || toolInventory.extraUndo > 0;
   const undoDisabled = isTutorial
@@ -225,7 +278,9 @@ export function PlayScreen({
           subtitle={
             isTutorial
               ? 'Interactive Demo'
-              : `${world.name} · Stage ${level.number}`
+              : level.sceneTheme
+                ? `${world.name} · Stage ${level.number} · ${level.sceneTheme}`
+                : `${world.name} · Stage ${level.number}`
           }
           theme={theme}
           muted={muted}
@@ -401,12 +456,99 @@ export function PlayScreen({
                 </span>
               </>
             ) : null}
+            {stageDemoAvailable && !stageDemoActive && !completed && onOpenStageDemo ? (
+              <>
+                <span aria-hidden="true" style={{ color: theme.textMuted }}>
+                  ·
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onOpenStageDemo();
+                  }}
+                  aria-label="Show stage 1 demo"
+                  className="pointer-events-auto font-semibold underline-offset-2 hover:underline"
+                  style={{ color: theme.accent }}
+                >
+                  Demo
+                </button>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Stage 1 Demo Guide Banner — shown ONLY on Level 1 of the three festival worlds */}
+        {stageDemoActive && stageDemoConfig && !completed && !paused ? (
+          <div
+            data-testid="stage1-demo-banner"
+            className="pointer-events-auto safe-px mx-auto flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5"
+            style={{
+              backgroundColor: theme.surfaceElevated,
+              borderColor: theme.accent,
+            }}
+          >
+            <div className="min-w-0 flex-1">
+              <p
+                className="text-xs font-semibold tracking-wide"
+                style={{ color: theme.accent }}
+              >
+                {stageDemoPlaying ? 'Demo Preview · Watch the beam' : stageDemoConfig.headline}
+              </p>
+              <p
+                className="mt-0.5 text-xs leading-snug"
+                style={{ color: theme.textPrimary }}
+              >
+                {stageDemoPlaying
+                  ? 'Tap the glowing mirror yourself to solve this stage.'
+                  : stageDemoConfig.instruction}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {onWatchStageDemo ? (
+                <button
+                  type="button"
+                  disabled={stageDemoPlaying}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onWatchStageDemo();
+                  }}
+                  className="h-9 rounded-xl px-3 text-xs font-semibold whitespace-nowrap shrink-0 transition-transform active:scale-95 disabled:opacity-55"
+                  style={{
+                    backgroundColor: theme.accent,
+                    color: theme.accentContrast,
+                  }}
+                >
+                  {stageDemoPlaying ? 'Showing...' : 'Watch Demo'}
+                </button>
+              ) : null}
+              {onDismissStageDemo ? (
+                <button
+                  type="button"
+                  aria-label="Skip stage demo"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onDismissStageDemo();
+                  }}
+                  className="h-9 rounded-xl border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-transform active:scale-95"
+                  style={{
+                    backgroundColor: theme.surface,
+                    borderColor: theme.surfaceBorder,
+                    color: theme.textSecondary,
+                  }}
+                >
+                  Skip
+                </button>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </div>
 
-      {/* Animated pointing hand cue for interactive demo tutorial */}
-      {isTutorial && handPos && activeStepMeta ? (
+      {/* Animated pointing hand cue for interactive tutorial or Stage 1 demo */}
+      {((isTutorial && activeStepMeta) || (stageDemoActive && stageDemoConfig && !completed)) &&
+      handPos &&
+      !paused ? (
         <TutorialHand
           x={handPos.x}
           y={handPos.y}
@@ -454,7 +596,7 @@ export function PlayScreen({
         {!isTutorial ? (
           <div
             aria-label="Power tools"
-            className="pointer-events-auto flex items-center gap-2"
+            className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 sm:gap-2"
           >
             <button
               type="button"
@@ -464,14 +606,14 @@ export function PlayScreen({
                 onUseSparkHint();
               }}
               aria-label={`Use Spark Hint (${toolInventory.sparkHint} left)`}
-              className="flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[11px] font-semibold tracking-wide tabular-nums transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex h-10 items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 text-[11px] font-semibold tracking-wide whitespace-nowrap shrink-0 tabular-nums transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
               style={{
                 backgroundColor: theme.surface,
                 borderColor: theme.surfaceBorderStrong,
                 color: '#F7C65E',
               }}
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
               <span>Spark Hint ({toolInventory.sparkHint})</span>
             </button>
 
@@ -483,7 +625,7 @@ export function PlayScreen({
                 onUseTimeFreeze();
               }}
               aria-label={`Use Time Freeze (${toolInventory.timeFreeze} left)`}
-              className="flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[11px] font-semibold tracking-wide tabular-nums transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+              className="flex h-10 items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 text-[11px] font-semibold tracking-wide whitespace-nowrap shrink-0 tabular-nums transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
               style={{
                 backgroundColor:
                   freezeSecondsRemaining > 0 ? 'rgba(124, 224, 244, 0.16)' : theme.surface,
@@ -492,7 +634,7 @@ export function PlayScreen({
                 color: '#7CE0F4',
               }}
             >
-              <Snowflake className="h-3.5 w-3.5" />
+              <Snowflake className="h-3.5 w-3.5 shrink-0" />
               <span>
                 {freezeSecondsRemaining > 0
                   ? `Frozen ${freezeSecondsRemaining}s`
@@ -508,14 +650,14 @@ export function PlayScreen({
                 onUseExtraUndo();
               }}
               aria-label={`Use Extra Undo (${toolInventory.extraUndo} left)`}
-              className="flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[11px] font-semibold tracking-wide tabular-nums transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex h-10 items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 text-[11px] font-semibold tracking-wide whitespace-nowrap shrink-0 tabular-nums transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
               style={{
                 backgroundColor: theme.surface,
                 borderColor: theme.surfaceBorderStrong,
                 color: '#F29D74',
               }}
             >
-              <Undo2 className="h-3.5 w-3.5" />
+              <Undo2 className="h-3.5 w-3.5 shrink-0" />
               <span>Extra Undo ({toolInventory.extraUndo})</span>
             </button>
           </div>
@@ -653,6 +795,18 @@ export function PlayScreen({
                 }}
               >
                 Star Vault
+              </button>
+              <button
+                type="button"
+                onClick={() => setEquipmentOpen(true)}
+                className="h-11 w-full rounded-xl border text-sm font-medium transition-transform active:scale-[0.98]"
+                style={{
+                  backgroundColor: theme.surface,
+                  borderColor: theme.surfaceBorderStrong,
+                  color: theme.textPrimary,
+                }}
+              >
+                Equipment Guide
               </button>
               <button
                 type="button"
@@ -917,6 +1071,26 @@ export function PlayScreen({
               <p className="mt-1 text-xs" style={{ color: theme.accent }}>
                 Rotate mirrors · Undo · Hint
               </p>
+              <div
+                className="mt-3 rounded-xl border p-2.5 text-left"
+                style={{
+                  backgroundColor: theme.surface,
+                  borderColor: theme.surfaceBorder,
+                }}
+              >
+                <p
+                  className="text-[10px] font-bold uppercase tracking-wider"
+                  style={{ color: theme.accent }}
+                >
+                  Equipment Ahead
+                </p>
+                <p
+                  className="mt-1 text-[11px] leading-relaxed"
+                  style={{ color: theme.textSecondary }}
+                >
+                  {PUZZLE_EQUIPMENT.map((item) => item.name).join(' · ')}
+                </p>
+              </div>
             </div>
 
             <div className="flex flex-col gap-2.5">
@@ -934,6 +1108,19 @@ export function PlayScreen({
               </button>
               <button
                 type="button"
+                onClick={() => setEquipmentOpen(true)}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border text-sm font-medium transition-transform active:scale-[0.98]"
+                style={{
+                  backgroundColor: theme.surface,
+                  borderColor: theme.accent,
+                  color: theme.accent,
+                }}
+              >
+                <Layers className="h-4 w-4" />
+                <span>View Equipment Guide</span>
+              </button>
+              <button
+                type="button"
                 onClick={onReplayTutorial}
                 className="h-11 w-full rounded-xl border text-sm font-medium transition-transform active:scale-[0.98]"
                 style={{
@@ -947,6 +1134,13 @@ export function PlayScreen({
             </div>
           </div>
         </div>
+      ) : null}
+
+      {equipmentOpen ? (
+        <EquipmentGuideModal
+          theme={theme}
+          onClose={() => setEquipmentOpen(false)}
+        />
       ) : null}
     </div>
   );

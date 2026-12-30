@@ -14,6 +14,7 @@ test('back navigation follows screen hierarchy', () => {
   assert.equal(getBackScreen('worlds'), 'title');
   assert.equal(getBackScreen('levels'), 'worlds');
   assert.equal(getBackScreen('play'), 'levels');
+  assert.equal(getBackScreen('stats'), 'title');
   assert.equal(getBackScreen('settings'), 'title');
 });
 

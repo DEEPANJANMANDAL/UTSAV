@@ -40,6 +40,7 @@ export interface CanvasBoardState {
   isTreeStarFinale?: boolean;
   treeStarProgress?: number;
   lanternSkin?: LanternSkinId;
+  stageNumber?: number;
 }
 
 function getLightPalette(
@@ -183,15 +184,18 @@ export function computeBoardLayout(
   rows: number,
 ): BoardLayout {
   const isCompact = viewWidth < 640;
-  const sideMargin = isCompact ? 22 : 48;
-  const topReserve = isCompact ? 124 : 132;
-  const bottomReserve = isCompact ? 128 : 118;
+  const isDense = cols >= 7 || rows >= 7;
+  const sideMargin = isCompact ? (isDense ? 10 : 18) : isDense ? 28 : 44;
+  const topReserve = isCompact ? (isDense ? 104 : 118) : isDense ? 114 : 126;
+  const bottomReserve = isCompact ? (isDense ? 112 : 122) : isDense ? 104 : 114;
 
   const availW = Math.max(200, viewWidth - sideMargin * 2);
   const availH = Math.max(200, viewHeight - topReserve - bottomReserve);
 
   const rawTile = Math.floor(Math.min(availW / cols, availH / rows));
-  const tileSize = Math.max(40, Math.min(rawTile, 92));
+  const maxTile =
+    cols >= 9 || rows >= 9 ? 58 : cols >= 7 || rows >= 7 ? 68 : 82;
+  const tileSize = Math.max(26, Math.min(rawTile, maxTile));
   const width = tileSize * cols;
   const height = tileSize * rows;
   const originX = Math.floor((viewWidth - width) / 2);
@@ -920,6 +924,202 @@ function drawBoard(
         ctx.stroke();
         ctx.restore();
       }
+    } else if (tile.kind === 'arrow') {
+      // 4-way Arrow Prism: redirects passing light along its luminous pointer
+      const inset = Math.max(4, tileSize * 0.11);
+      ctx.fillStyle = 'rgba(245, 194, 102, 0.14)';
+      ctx.strokeStyle = theme.accent;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(
+        originX + tile.col * tileSize + inset,
+        originY + tile.row * tileSize + inset,
+        tileSize - inset * 2,
+        tileSize - inset * 2,
+        Math.max(6, tileSize * 0.16),
+      );
+      ctx.fill();
+      ctx.stroke();
+
+      // Tiny 4-corner dots hinting 4-way rotation
+      const dotR = Math.max(1.2, tileSize * 0.032);
+      const dOff = tileSize * 0.28;
+      ctx.fillStyle = theme.accent;
+      ctx.globalAlpha = 0.55;
+      for (const [ox, oy] of [
+        [-dOff, -dOff],
+        [dOff, -dOff],
+        [dOff, dOff],
+        [-dOff, dOff],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(cx + ox, cy + oy, dotR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(drawDirectionAngle(tile.direction ?? 'right'));
+
+      // Luminous directional prism arrow pointing right in local space
+      const len = tileSize * 0.28;
+      const wing = tileSize * 0.18;
+      ctx.strokeStyle = theme.id === 'christmas' ? theme.accent : theme.secondaryAccent;
+      ctx.lineWidth = Math.max(2.6, tileSize * 0.09);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.85, 0);
+      ctx.lineTo(len * 0.72, 0);
+      ctx.moveTo(len * 0.15, -wing);
+      ctx.lineTo(len * 0.82, 0);
+      ctx.lineTo(len * 0.15, wing);
+      ctx.stroke();
+
+      ctx.strokeStyle = theme.beamCore;
+      ctx.lineWidth = Math.max(1.5, tileSize * 0.042);
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.8, 0);
+      ctx.lineTo(len * 0.68, 0);
+      ctx.moveTo(len * 0.18, -wing * 0.88);
+      ctx.lineTo(len * 0.76, 0);
+      ctx.lineTo(len * 0.18, wing * 0.88);
+      ctx.stroke();
+      ctx.restore();
+
+      if (
+        board.hintCoord &&
+        board.hintCoord.col === tile.col &&
+        board.hintCoord.row === tile.row
+      ) {
+        const hintPulse = 0.55 + Math.sin(time * 5.2) * 0.45;
+        ctx.save();
+        ctx.strokeStyle = theme.accent;
+        ctx.lineWidth = 2.6;
+        ctx.globalAlpha = 0.6 + hintPulse * 0.4;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.roundRect(
+          originX + tile.col * tileSize + 2,
+          originY + tile.row * tileSize + 2,
+          tileSize - 4,
+          tileSize - 4,
+          12,
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (tile.kind === 'splitter') {
+      // Crystal Splitter: translucent prism letting beam pass straight AND split 90°
+      const inset = Math.max(4, tileSize * 0.11);
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.14)';
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(
+        originX + tile.col * tileSize + inset,
+        originY + tile.row * tileSize + inset,
+        tileSize - inset * 2,
+        tileSize - inset * 2,
+        Math.max(6, tileSize * 0.16),
+      );
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      const angle = tile.orientation === '/' ? -Math.PI / 4 : Math.PI / 4;
+      ctx.rotate(angle);
+
+      // Frosted faceted crystal beam splitter bar
+      const slabLen = tileSize * 0.66;
+      const slabThick = Math.max(6, tileSize * 0.17);
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.65)';
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-slabLen * 0.5, -slabThick * 0.5, slabLen, slabThick, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Center diamond facet indicating beam split point
+      const d = slabThick * 0.68;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.moveTo(0, -d);
+      ctx.lineTo(d, 0);
+      ctx.lineTo(0, d);
+      ctx.lineTo(-d, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      if (
+        board.hintCoord &&
+        board.hintCoord.col === tile.col &&
+        board.hintCoord.row === tile.row
+      ) {
+        const hintPulse = 0.55 + Math.sin(time * 5.2) * 0.45;
+        ctx.save();
+        ctx.strokeStyle = '#7DD3FC';
+        ctx.lineWidth = 2.6;
+        ctx.globalAlpha = 0.6 + hintPulse * 0.4;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.roundRect(
+          originX + tile.col * tileSize + 2,
+          originY + tile.row * tileSize + 2,
+          tileSize - 4,
+          tileSize - 4,
+          12,
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (tile.kind === 'portal') {
+      // Twin Arch Portal: teleports incoming light to its paired portal
+      const pid = (tile.portalId ?? 'a').toLowerCase();
+      const isPairB = pid === 'b';
+      const ringColor = isPairB ? '#2DD4BF' : '#C084FC';
+      const coreColor = isPairB ? '#CCFBF1' : '#F3E8FF';
+      const r = tileSize * 0.31;
+
+      const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, tileSize * 0.52);
+      glow.addColorStop(0, isPairB ? 'rgba(45, 212, 191, 0.55)' : 'rgba(192, 132, 252, 0.55)');
+      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, tileSize * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      ctx.save();
+      ctx.rotate(time * 0.9);
+      ctx.strokeStyle = ringColor;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = isPairB ? 'rgba(20, 83, 76, 0.72)' : 'rgba(59, 28, 92, 0.72)';
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = coreColor;
+      ctx.font = `700 ${Math.max(9, Math.round(tileSize * 0.28))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pid.toUpperCase(), 0, 0.5);
+      ctx.restore();
     }
   }
 
@@ -1119,7 +1319,8 @@ export function renderFrame(
     ctx.fillRect(0, 0, width, height);
   }
 
-  // World-specific multi-layered parallax backdrop
+  // World-specific multi-layered parallax backdrop (varies per stage 1..18)
+  const stageNumber = showBoard ? (board?.stageNumber ?? 1) : 1;
   if (theme.id === 'diwali') {
     const townGlow = showBoard ? illumination : 0.52;
     drawDiwaliRooftopsParallax(
@@ -1131,6 +1332,7 @@ export function renderFrame(
       reducedMotion,
       parallax,
       showBoard,
+      stageNumber,
     );
   } else if (theme.id === 'durga-puja') {
     const pandalGlow = showBoard ? illumination : 0.48;
@@ -1146,6 +1348,7 @@ export function renderFrame(
       reducedMotion,
       parallax,
       showBoard,
+      stageNumber,
     );
   } else if (theme.id === 'christmas') {
     const villageGlow = showBoard ? illumination : 0.52;
@@ -1160,6 +1363,7 @@ export function renderFrame(
       Boolean(board?.isTreeStarFinale),
       Boolean(board?.completed),
       showBoard,
+      stageNumber,
     );
   }
 

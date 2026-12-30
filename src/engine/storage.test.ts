@@ -28,25 +28,28 @@ test('recordLevelCompletion unlocks next level and preserves best stars and move
     false,
   );
 
-  // First completion with 2 stars / 3 moves
-  state = recordLevelCompletion(state, stage1.id, 2, 3, stage2.id);
+  // First completion with 2 stars / 3 moves / 14s
+  state = recordLevelCompletion(state, stage1.id, 2, 3, stage2.id, 14);
   assert.equal(state.bestStarsByLevel[stage1.id], 2);
   assert.equal(state.bestMovesByLevel[stage1.id], 3);
+  assert.equal(state.bestTimeSecondsByLevel?.[stage1.id], 14);
   assert.ok(state.unlockedLevelIds.includes(stage2.id));
   assert.equal(
     isLevelUnlocked(stage2, diwaliLevels, state.completedLevelIds, state.unlockedLevelIds),
     true,
   );
 
-  // Worse replay (1 star / 6 moves) must NOT downgrade best stars or best moves
-  state = recordLevelCompletion(state, stage1.id, 1, 6, stage2.id);
+  // Worse replay (1 star / 6 moves / 25s) must NOT downgrade best stars, moves, or time
+  state = recordLevelCompletion(state, stage1.id, 1, 6, stage2.id, 25);
   assert.equal(state.bestStarsByLevel[stage1.id], 2);
   assert.equal(state.bestMovesByLevel[stage1.id], 3);
+  assert.equal(state.bestTimeSecondsByLevel?.[stage1.id], 14);
 
-  // Better replay (3 stars / 1 move) upgrades both
-  state = recordLevelCompletion(state, stage1.id, 3, 1, stage2.id);
+  // Better replay (3 stars / 1 move / 5s) upgrades all three
+  state = recordLevelCompletion(state, stage1.id, 3, 1, stage2.id, 5);
   assert.equal(state.bestStarsByLevel[stage1.id], 3);
   assert.equal(state.bestMovesByLevel[stage1.id], 1);
+  assert.equal(state.bestTimeSecondsByLevel?.[stage1.id], 5);
 
   const starTotals = sumStarsForWorld(diwaliLevels, state.bestStarsByLevel);
   assert.equal(starTotals.earned, 3);

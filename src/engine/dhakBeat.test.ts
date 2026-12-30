@@ -7,6 +7,7 @@ import {
   levelHasGates,
 } from './dhakBeat';
 import { traceLightPath } from './lightPath';
+import { applySolutionToTiles } from './scoring';
 import { LEVELS } from '../levels/levels';
 
 test('getDhakBeatState alternates open and closed windows across drum cycles', () => {
@@ -49,17 +50,18 @@ test('traceLightPath blocks beams at closed gates and passes through open gates'
   assert.deepEqual(open.litReceivers, ['4,1']);
 });
 
-test('all 8 Durga Puja levels rise in difficulty, respect dhak gates, and solve at par', () => {
+test('all 18 Durga Puja levels rise in difficulty, respect dhak gates, and solve at par', () => {
   const durga = LEVELS.filter((l) => l.worldId === 'durga-puja').sort(
     (a, b) => a.number - b.number,
   );
-  assert.equal(durga.length, 8);
+  assert.equal(durga.length, 18);
 
   let prevPar = 0;
   for (let i = 0; i < durga.length; i += 1) {
     const level = durga[i];
     assert.equal(level.id, `durga-puja-${i + 1}`);
     assert.equal(level.number, i + 1);
+    assert.ok(level.sceneTheme && level.sceneTheme.length > 0, `${level.id} needs sceneTheme`);
     assert.ok(
       level.parMoves >= prevPar,
       `${level.id} parMoves (${level.parMoves}) should be >= ${prevPar}`,
@@ -78,7 +80,7 @@ test('all 8 Durga Puja levels rise in difficulty, respect dhak gates, and solve 
       level.cols,
       level.rows,
       level.tiles,
-      128,
+      160,
       { gateOpen: true },
     );
     assert.equal(
@@ -87,33 +89,18 @@ test('all 8 Durga Puja levels rise in difficulty, respect dhak gates, and solve 
       `${level.id} should start unsolved`,
     );
 
-    let flips = 0;
-    const solvedTiles = level.tiles.map((tile) => {
-      if (tile.kind === 'mirror') {
-        const target = level.solution?.[`${tile.col},${tile.row}`];
-        assert.ok(
-          target,
-          `${level.id} mirror at ${tile.col},${tile.row} needs solution`,
-        );
-        if (tile.orientation !== target) {
-          flips += 1;
-        }
-        return { ...tile, orientation: target };
-      }
-      return tile;
-    });
-
+    const { tiles: solvedTiles, movesRequired } = applySolutionToTiles(level);
     assert.equal(
-      flips,
+      movesRequired,
       level.parMoves,
-      `${level.id} should require exactly parMoves (${level.parMoves}) flips, got ${flips}`,
+      `${level.id} should require exactly parMoves (${level.parMoves}) moves, got ${movesRequired}`,
     );
 
     const solvedOpen = traceLightPath(
       level.cols,
       level.rows,
       solvedTiles,
-      128,
+      160,
       { gateOpen: true },
     );
     assert.equal(
@@ -128,7 +115,7 @@ test('all 8 Durga Puja levels rise in difficulty, respect dhak gates, and solve 
         level.cols,
         level.rows,
         solvedTiles,
-        128,
+        160,
         { gateOpen: false },
       );
       assert.equal(
@@ -144,6 +131,6 @@ test('all 8 Durga Puja levels rise in difficulty, respect dhak gates, and solve 
     }
   }
 
-  const finale = durga[7];
+  const finale = durga[17];
   assert.equal(finale.isSandhiFinale, true);
 });

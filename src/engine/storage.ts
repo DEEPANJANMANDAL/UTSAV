@@ -23,6 +23,7 @@ export const DEFAULT_PROGRESS: SavedProgress = {
   unlockedLevelIds: [],
   bestStarsByLevel: {},
   bestMovesByLevel: {},
+  bestTimeSecondsByLevel: {},
   spentStars: 0,
   unlockedLanternSkins: ['classic-brass'],
   equippedLanternSkin: 'classic-brass',
@@ -43,13 +44,17 @@ function sanitizeStringArray(value: unknown): string[] {
   );
 }
 
-function sanitizeNumberRecord(value: unknown): Record<string, number> {
+function sanitizeNumberRecord(value: unknown, allowZero = false): Record<string, number> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return {};
   }
   const result: Record<string, number> = {};
   for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+    if (
+      typeof val === 'number' &&
+      Number.isFinite(val) &&
+      (allowZero ? val >= 0 : val > 0)
+    ) {
       result[key] = val;
     }
   }
@@ -69,6 +74,7 @@ export function createEmptyProgress(): SavedProgress {
     unlockedLevelIds: [],
     bestStarsByLevel: {},
     bestMovesByLevel: {},
+    bestTimeSecondsByLevel: {},
     spentStars: 0,
     unlockedLanternSkins: ['classic-brass'],
     equippedLanternSkin: 'classic-brass',
@@ -83,9 +89,15 @@ export function recordLevelCompletion(
   stars: number,
   moves: number,
   nextLevelId?: string,
+  solveTimeSeconds?: number,
 ): SavedProgress {
   const safeStars = Math.max(1, Math.min(3, Math.round(stars)));
   const safeMoves = Math.max(1, Math.round(moves));
+  const hasValidTime =
+    typeof solveTimeSeconds === 'number' &&
+    Number.isFinite(solveTimeSeconds) &&
+    solveTimeSeconds >= 0;
+  const safeTime = hasValidTime ? Math.round(solveTimeSeconds) : undefined;
 
   const completedLevelIds = prev.completedLevelIds.includes(levelId)
     ? prev.completedLevelIds
@@ -99,6 +111,8 @@ export function recordLevelCompletion(
 
   const prevStars = prev.bestStarsByLevel[levelId] ?? 0;
   const prevBestMoves = prev.bestMovesByLevel[levelId];
+  const prevTimes = prev.bestTimeSecondsByLevel ?? {};
+  const prevBestTime = prevTimes[levelId];
 
   return {
     ...prev,
@@ -115,6 +129,16 @@ export function recordLevelCompletion(
           ? Math.min(prevBestMoves, safeMoves)
           : safeMoves,
     },
+    bestTimeSecondsByLevel:
+      safeTime !== undefined
+        ? {
+            ...prevTimes,
+            [levelId]:
+              prevBestTime !== undefined
+                ? Math.min(prevBestTime, safeTime)
+                : safeTime,
+          }
+        : { ...prevTimes },
   };
 }
 
@@ -164,6 +188,7 @@ export function loadProgress(): SavedProgress {
       unlockedLevelIds: sanitizeStringArray(parsed.unlockedLevelIds),
       bestStarsByLevel: sanitizeNumberRecord(parsed.bestStarsByLevel),
       bestMovesByLevel: sanitizeNumberRecord(parsed.bestMovesByLevel),
+      bestTimeSecondsByLevel: sanitizeNumberRecord(parsed.bestTimeSecondsByLevel, true),
       spentStars,
       unlockedLanternSkins: unlockedSkins,
       equippedLanternSkin: equippedSkin,

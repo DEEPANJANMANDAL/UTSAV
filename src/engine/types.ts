@@ -1,6 +1,13 @@
 import type { WorldId } from '../styles/theme';
 
-export type ScreenId = 'landing' | 'title' | 'worlds' | 'levels' | 'play' | 'settings';
+export type ScreenId =
+  | 'landing'
+  | 'title'
+  | 'worlds'
+  | 'levels'
+  | 'play'
+  | 'stats'
+  | 'settings';
 
 export type BodyGameState = 'title' | 'playing' | 'paused' | 'gameover';
 
@@ -15,9 +22,14 @@ export type TileKind =
   | 'mirror'
   | 'wall'
   | 'gate'
-  | 'ornament';
+  | 'ornament'
+  | 'arrow'
+  | 'splitter'
+  | 'portal';
 
 export type MirrorOrientation = '/' | '\\';
+
+export type TileSolutionValue = MirrorOrientation | Direction;
 
 export interface GridCoord {
   col: number;
@@ -31,6 +43,7 @@ export interface TileConfig {
   direction?: Direction;
   orientation?: MirrorOrientation;
   color?: LightColor;
+  portalId?: string;
   isTreeStar?: boolean;
   locked?: boolean;
 }
@@ -41,10 +54,11 @@ export interface LevelDefinition {
   number: number;
   title: string;
   subtitle: string;
+  sceneTheme?: string;
   cols: number;
   rows: number;
   parMoves: number;
-  solution?: Record<string, MirrorOrientation>;
+  solution?: Record<string, TileSolutionValue>;
   isSandhiFinale?: boolean;
   isTreeStarFinale?: boolean;
   unlockedByDefault: boolean;
@@ -100,6 +114,7 @@ export interface SavedProgress {
   unlockedLevelIds: string[];
   bestStarsByLevel: Record<string, number>;
   bestMovesByLevel: Record<string, number>;
+  bestTimeSecondsByLevel?: Record<string, number>;
   spentStars?: number;
   unlockedLanternSkins?: LanternSkinId[];
   equippedLanternSkin?: LanternSkinId;

@@ -27,40 +27,27 @@ test('getDailyPuzzle picks deterministically per UTC date and rotates across day
 test('computePlayerStats and getVaultBadges reflect saved progress accurately', () => {
   const empty = createEmptyProgress();
   const emptyStats = computePlayerStats(empty, LEVELS);
-  assert.equal(emptyStats.totalLevels, 24);
-  assert.equal(emptyStats.maxStars, 72);
+  assert.equal(emptyStats.totalLevels, 54);
+  assert.equal(emptyStats.maxStars, 162);
   assert.equal(emptyStats.completedCount, 0);
   assert.equal(emptyStats.earnedStars, 0);
   assert.equal(emptyStats.perfectCount, 0);
   assert.equal(getVaultBadges(empty, LEVELS).every((b) => !b.unlocked), true);
 
+  const diwaliIds = Array.from({ length: 18 }, (_, idx) => `diwali-${idx + 1}`);
+  const bestStarsByLevel = Object.fromEntries(
+    diwaliIds.map((id, idx) => [id, idx < 6 ? 3 : 2]),
+  );
+
   const progressed = {
     ...empty,
-    completedLevelIds: [
-      'diwali-1',
-      'diwali-2',
-      'diwali-3',
-      'diwali-4',
-      'diwali-5',
-      'diwali-6',
-      'diwali-7',
-      'diwali-8',
-    ],
-    bestStarsByLevel: {
-      'diwali-1': 3,
-      'diwali-2': 3,
-      'diwali-3': 3,
-      'diwali-4': 3,
-      'diwali-5': 3,
-      'diwali-6': 2,
-      'diwali-7': 2,
-      'diwali-8': 3,
-    },
+    completedLevelIds: diwaliIds,
+    bestStarsByLevel,
   };
 
   const stats = computePlayerStats(progressed, LEVELS);
-  assert.equal(stats.completedCount, 8);
-  assert.equal(stats.earnedStars, 22);
+  assert.equal(stats.completedCount, 18);
+  assert.equal(stats.earnedStars, 42);
   assert.equal(stats.perfectCount, 6);
   assert.equal(stats.completionPercent, 33);
 
@@ -69,5 +56,5 @@ test('computePlayerStats and getVaultBadges reflect saved progress accurately', 
   assert.equal(badges.find((b) => b.id === 'diya-keeper')?.unlocked, true);
   assert.equal(badges.find((b) => b.id === 'perfect-five')?.unlocked, true);
   assert.equal(badges.find((b) => b.id === 'dhak-dancer')?.unlocked, false);
-  assert.equal(badges.find((b) => b.id === 'constellation')?.unlocked, false);
+  assert.equal(badges.find((b) => b.id === 'constellation')?.unlocked, true);
 });

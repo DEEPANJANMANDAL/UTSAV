@@ -1,5 +1,11 @@
-import { tileKey } from './lightPath';
-import type { GridCoord, LevelDefinition, TileConfig } from './types';
+import { countArrowRotations, tileKey } from './lightPath';
+import type {
+  Direction,
+  GridCoord,
+  LevelDefinition,
+  MirrorOrientation,
+  TileConfig,
+} from './types';
 
 export type StarRating = 1 | 2 | 3;
 
@@ -30,14 +36,59 @@ export function findHintTile(
   }
 
   for (const tile of currentTiles) {
-    if (tile.kind !== 'mirror' || tile.locked || !tile.orientation) {
-      continue;
-    }
+    if (tile.locked) continue;
     const target = level.solution[tileKey(tile.col, tile.row)];
-    if (target && tile.orientation !== target) {
+    if (!target) continue;
+
+    if (
+      (tile.kind === 'mirror' || tile.kind === 'splitter') &&
+      tile.orientation &&
+      tile.orientation !== target
+    ) {
+      return { col: tile.col, row: tile.row };
+    }
+
+    if (
+      tile.kind === 'arrow' &&
+      tile.direction &&
+      tile.direction !== target
+    ) {
       return { col: tile.col, row: tile.row };
     }
   }
 
   return null;
+}
+
+export function applySolutionToTiles(
+  level: LevelDefinition,
+  tiles: readonly TileConfig[] = level.tiles,
+): { tiles: TileConfig[]; movesRequired: number } {
+  let movesRequired = 0;
+  const next = tiles.map((tile) => {
+    const target = level.solution?.[tileKey(tile.col, tile.row)];
+    if (!target || tile.locked) {
+      return { ...tile };
+    }
+    if (
+      (tile.kind === 'mirror' || tile.kind === 'splitter') &&
+      (target === '/' || target === '\\')
+    ) {
+      if (tile.orientation !== target) {
+        movesRequired += 1;
+      }
+      return { ...tile, orientation: target as MirrorOrientation };
+    }
+    if (
+      tile.kind === 'arrow' &&
+      tile.direction &&
+      (target === 'up' || target === 'right' || target === 'down' || target === 'left')
+    ) {
+      movesRequired += countArrowRotations(tile.direction, target as Direction);
+      return { ...tile, direction: target as Direction };
+    }
+    return { ...tile };
+  });
+
+  return { tiles: next, movesRequired };
 }

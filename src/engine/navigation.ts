@@ -8,6 +8,7 @@ export function getBackScreen(current: ScreenId): ScreenId {
       return 'worlds';
     case 'play':
       return 'levels';
+    case 'stats':
     case 'settings':
       return 'title';
     case 'landing':

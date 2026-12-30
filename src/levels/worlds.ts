@@ -7,21 +7,21 @@ export const WORLDS: Record<WorldId, WorldInfo> = {
     name: 'Diwali',
     subtitle: 'Festival of Lights',
     tagline: 'Guide warm diya beams across marigold courtyards.',
-    totalLevels: 8,
+    totalLevels: 18,
   },
   'durga-puja': {
     id: 'durga-puja',
     name: 'Durga Puja',
     subtitle: 'Sharad Radiance',
     tagline: 'Trace golden light through vermilion and alpona rings.',
-    totalLevels: 8,
+    totalLevels: 18,
   },
   christmas: {
     id: 'christmas',
     name: 'Christmas',
     subtitle: 'Winter Starlight',
     tagline: 'Tint glass ornaments, blend red and green light, and crown the tree star.',
-    totalLevels: 8,
+    totalLevels: 18,
   },
 };
 

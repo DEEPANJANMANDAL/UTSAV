@@ -1,4 +1,6 @@
-import { Lock, Play } from 'lucide-react';
+import { useState } from 'react';
+import { Layers, Lock, Play } from 'lucide-react';
+import { EquipmentGuideModal } from '../components/EquipmentGuideModal';
 import { StarRatingRow } from '../components/StarRatingRow';
 import { TopBar } from '../components/TopBar';
 import { WorldGlyph } from '../components/WorldGlyph';
@@ -32,6 +34,7 @@ export function LevelSelectScreen({
   onBack,
   onToggleMute,
 }: LevelSelectScreenProps) {
+  const [equipmentOpen, setEquipmentOpen] = useState(false);
   const world = getWorldInfo(worldId);
   const starTotals = sumStarsForWorld(levels, bestStarsByLevel);
 
@@ -48,30 +51,46 @@ export function LevelSelectScreen({
       />
 
       <div className="safe-px safe-pb mx-auto flex w-full max-w-2xl flex-1 flex-col justify-start overflow-y-auto py-5">
-        <div className="mb-6 flex items-center gap-4">
-          <WorldGlyph
-            worldId={worldId}
-            color={theme.accent}
-            secondaryColor={theme.secondaryAccent}
-            size={42}
-          />
-          <div>
-            <p
-              className="text-sm leading-relaxed"
-              style={{ color: theme.textSecondary }}
-            >
-              {world.tagline}
-            </p>
-            <p
-              className="mt-1 text-xs tabular-nums"
-              style={{ color: theme.textMuted }}
-            >
-              {levels.length} stages ·{' '}
-              <span style={{ color: theme.accent }}>
-                {starTotals.earned}/{starTotals.max} stars
-              </span>
-            </p>
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-4 min-w-0">
+            <WorldGlyph
+              worldId={worldId}
+              color={theme.accent}
+              secondaryColor={theme.secondaryAccent}
+              size={42}
+            />
+            <div className="min-w-0">
+              <p
+                className="text-sm leading-relaxed"
+                style={{ color: theme.textSecondary }}
+              >
+                {world.tagline}
+              </p>
+              <p
+                className="mt-1 text-xs tabular-nums"
+                style={{ color: theme.textMuted }}
+              >
+                {levels.length} stages ·{' '}
+                <span style={{ color: theme.accent }}>
+                  {starTotals.earned}/{starTotals.max} stars
+                </span>
+              </p>
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setEquipmentOpen(true)}
+            className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-transform active:scale-95"
+            style={{
+              backgroundColor: theme.surfaceElevated,
+              borderColor: theme.accent,
+              color: theme.accent,
+            }}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>Equipment</span>
+          </button>
         </div>
 
         <div className="flex flex-col gap-3">
@@ -138,8 +157,12 @@ export function LevelSelectScreen({
                       {completed
                         ? `${stars}/3 stars · Par ${level.parMoves} moves`
                         : unlocked
-                          ? level.subtitle
-                          : 'Complete the previous stage to unlock'}
+                          ? level.sceneTheme
+                            ? `${level.sceneTheme} · ${level.subtitle}`
+                            : level.subtitle
+                          : level.sceneTheme
+                            ? `${level.sceneTheme} · Clear previous stage`
+                            : 'Complete the previous stage to unlock'}
                     </p>
                   </div>
                 </div>
@@ -173,6 +196,13 @@ export function LevelSelectScreen({
           })}
         </div>
       </div>
+
+      {equipmentOpen ? (
+        <EquipmentGuideModal
+          theme={theme}
+          onClose={() => setEquipmentOpen(false)}
+        />
+      ) : null}
     </main>
   );
 }

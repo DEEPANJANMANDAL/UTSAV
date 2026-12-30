@@ -5,6 +5,7 @@ import {
   receiverMatchesColor,
   traceLightPath,
 } from './lightPath';
+import { applySolutionToTiles } from './scoring';
 import { LEVELS } from '../levels/levels';
 
 test('combineLightColors blends red and green into yellow', () => {
@@ -57,17 +58,18 @@ test('red and green beams converging on a yellow bauble combine to light it', ()
   assert.deepEqual(trace.mixedCoords, [{ col: 2, row: 2 }]);
 });
 
-test('all 8 Christmas levels rise in difficulty, match ornament colours, and solve at par', () => {
+test('all 18 Christmas levels rise in difficulty, match ornament colours, and solve at par', () => {
   const christmas = LEVELS.filter((l) => l.worldId === 'christmas').sort(
     (a, b) => a.number - b.number,
   );
-  assert.equal(christmas.length, 8);
+  assert.equal(christmas.length, 18);
 
   let prevPar = 0;
   for (let i = 0; i < christmas.length; i += 1) {
     const level = christmas[i];
     assert.equal(level.id, `christmas-${i + 1}`);
     assert.equal(level.number, i + 1);
+    assert.ok(level.sceneTheme && level.sceneTheme.length > 0, `${level.id} needs sceneTheme`);
     assert.ok(
       level.parMoves >= prevPar,
       `${level.id} parMoves (${level.parMoves}) should be >= ${prevPar}`,
@@ -81,26 +83,11 @@ test('all 8 Christmas levels rise in difficulty, match ornament colours, and sol
       `${level.id} should start unsolved`,
     );
 
-    let flips = 0;
-    const solvedTiles = level.tiles.map((tile) => {
-      if (tile.kind === 'mirror') {
-        const target = level.solution?.[`${tile.col},${tile.row}`];
-        assert.ok(
-          target,
-          `${level.id} mirror at ${tile.col},${tile.row} needs solution`,
-        );
-        if (tile.orientation !== target) {
-          flips += 1;
-        }
-        return { ...tile, orientation: target };
-      }
-      return tile;
-    });
-
+    const { tiles: solvedTiles, movesRequired } = applySolutionToTiles(level);
     assert.equal(
-      flips,
+      movesRequired,
       level.parMoves,
-      `${level.id} should require exactly parMoves (${level.parMoves}) flips, got ${flips}`,
+      `${level.id} should require exactly parMoves (${level.parMoves}) moves, got ${movesRequired}`,
     );
 
     const solvedTrace = traceLightPath(level.cols, level.rows, solvedTiles);
@@ -117,10 +104,10 @@ test('all 8 Christmas levels rise in difficulty, match ornament colours, and sol
     assert.equal(solvedTrace.loopDetected, false, `${level.id} looped`);
   }
 
-  const finale = christmas[7];
+  const finale = christmas[17];
   assert.equal(finale.isTreeStarFinale, true);
   assert.ok(
     finale.tiles.some((t) => t.isTreeStar && t.color === 'yellow'),
-    'christmas-8 should contain a yellow tree star receiver',
+    'christmas-18 should contain a yellow tree star receiver',
   );
 });

@@ -20,6 +20,7 @@ import {
 import { getCharacterForWorld } from './engine/characters';
 import { getDailyPuzzle } from './engine/lobby';
 import {
+  rotateDirection,
   tileKey,
   toggleMirrorOrientation,
   traceLightPath,
@@ -43,10 +44,16 @@ import {
   TUTORIAL_LEVEL,
   type TutorialStep,
 } from './engine/tutorial';
+import {
+  getStageTutorialConfig,
+  isFirstStageTutorialLevel,
+} from './engine/stageTutorial';
 import type {
+  Direction,
   GridCoord,
   LanternSkinId,
   LevelDefinition,
+  MirrorOrientation,
   SavedProgress,
   ScreenId,
   TileConfig,
@@ -62,6 +69,7 @@ import { LandingScreen } from './screens/LandingScreen';
 import { LevelSelectScreen } from './screens/LevelSelectScreen';
 import { PlayScreen } from './screens/PlayScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { StatsScreen } from './screens/StatsScreen';
 import { TitleScreen } from './screens/TitleScreen';
 import { WorldSelectScreen } from './screens/WorldSelectScreen';
 import { getWorldCssVars, getWorldTheme, type WorldId } from './styles/theme';
@@ -128,6 +136,7 @@ export default function App() {
   const [screen, setScreen] = useState<ScreenId>(() => {
     if (autostart || requestedLevel || requestedTutorial) return 'play';
     if (requestedScreen === 'lobby' || requestedScreen === 'title') return 'title';
+    if (requestedScreen === 'stats') return 'stats';
     return 'landing';
   });
   const [paused, setPaused] = useState(false);
@@ -168,6 +177,59 @@ export default function App() {
   const theme = useMemo(() => getWorldTheme(worldId), [worldId]);
   const cssVars = useMemo(() => getWorldCssVars(theme), [theme]);
 
+  const [stageDemoDismissed, setStageDemoDismissed] = useState<boolean>(
+    () =>
+      requestedTutorial ||
+      !isFirstStageTutorialLevel(initialLevel) ||
+      initialProgress.completedLevelIds.includes(initialLevel.id),
+  );
+  const [stageDemoPhase, setStageDemoPhase] = useState<'idle' | 'lit'>('idle');
+  const demoTimersRef = useRef<number[]>([]);
+
+  const clearDemoTimers = useCallback(() => {
+    for (const id of demoTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    demoTimersRef.current = [];
+  }, []);
+
+  useEffect(() => clearDemoTimers, [clearDemoTimers]);
+
+  const stageTutorial = useMemo(
+    () => (tutorialStep !== null ? null : getStageTutorialConfig(activeLevel)),
+    [activeLevel, tutorialStep],
+  );
+  const stageDemoActive =
+    screen === 'play' &&
+    tutorialStep === null &&
+    !levelComplete &&
+    stageTutorial !== null &&
+    !stageDemoDismissed;
+
+  const effectiveBoardTiles = useMemo(() => {
+    if (stageDemoPhase === 'lit' && stageTutorial) {
+      return boardTiles.map((tile) => {
+        if (
+          tile.col !== stageTutorial.targetCoord.col ||
+          tile.row !== stageTutorial.targetCoord.row
+        ) {
+          return tile;
+        }
+        if (tile.kind === 'arrow') {
+          return {
+            ...tile,
+            direction: stageTutorial.desiredOrientation as Direction,
+          };
+        }
+        return {
+          ...tile,
+          orientation: stageTutorial.desiredOrientation as MirrorOrientation,
+        };
+      });
+    }
+    return boardTiles;
+  }, [boardTiles, stageDemoPhase, stageTutorial]);
+
   const hasGates = useMemo(() => levelHasGates(activeLevel), [activeLevel]);
   const beatState = useMemo(
     () => getDhakBeatState(beatTimeSeconds),
@@ -177,10 +239,10 @@ export default function App() {
 
   const trace = useMemo(
     () =>
-      traceLightPath(activeLevel.cols, activeLevel.rows, boardTiles, 128, {
+      traceLightPath(activeLevel.cols, activeLevel.rows, effectiveBoardTiles, 128, {
         gateOpen: effectiveGateOpen,
       }),
-    [activeLevel.cols, activeLevel.rows, boardTiles, effectiveGateOpen],
+    [activeLevel.cols, activeLevel.rows, effectiveBoardTiles, effectiveGateOpen],
   );
 
   const hintAvailable = useMemo(
@@ -188,15 +250,24 @@ export default function App() {
     [activeLevel, boardTiles],
   );
 
+  const effectiveHintCoord = useMemo(() => {
+    if (hintCoord) return hintCoord;
+    if (stageDemoActive && stageTutorial && stageDemoPhase === 'idle') {
+      return stageTutorial.targetCoord;
+    }
+    return null;
+  }, [hintCoord, stageDemoActive, stageTutorial, stageDemoPhase]);
+
   const boardState: CanvasBoardState | null = useMemo(() => {
     if (screen !== 'play') return null;
     return {
+      stageNumber: activeLevel.number,
       cols: activeLevel.cols,
       rows: activeLevel.rows,
-      tiles: boardTiles,
+      tiles: effectiveBoardTiles,
       trace,
       completed: levelComplete,
-      hintCoord,
+      hintCoord: effectiveHintCoord,
       gateOpen: effectiveGateOpen,
       beatPhase: hasGates ? beatState.phase : 0,
       isSandhiFinale: Boolean(activeLevel.isSandhiFinale),
@@ -207,14 +278,15 @@ export default function App() {
     };
   }, [
     screen,
+    activeLevel.number,
     activeLevel.cols,
     activeLevel.rows,
     activeLevel.isSandhiFinale,
     activeLevel.isTreeStarFinale,
-    boardTiles,
+    effectiveBoardTiles,
     trace,
     levelComplete,
-    hintCoord,
+    effectiveHintCoord,
     effectiveGateOpen,
     hasGates,
     beatState.phase,
@@ -372,29 +444,38 @@ export default function App() {
     return () => window.cancelAnimationFrame(rafId);
   }, [activeLevel.isTreeStarFinale, levelComplete, progress.reducedMotion]);
 
-  const loadLevel = useCallback((level: LevelDefinition) => {
-    completionHandledRef.current = false;
-    lastBeatIndexRef.current = 0;
-    prevLitCountRef.current = 0;
-    setWorldId(level.worldId);
-    setActiveLevel(level);
-    setBoardTiles(cloneTiles(level.tiles));
-    setHistory([]);
-    setMoves(0);
-    setElapsedSeconds(0);
-    setBeatTimeSeconds(0);
-    setSandhiProgress(0);
-    setTreeStarProgress(0);
-    setHintCoord(null);
-    setFreeUndoRemaining(FREE_UNDOS_PER_STAGE);
-    setFreezeSecondsRemaining(0);
-    setSparkUsed(false);
-    setLevelComplete(false);
-    setEarnedStars(0);
-    setPaused(false);
-    setTutorialStep(null);
-    setScreen('play');
-  }, []);
+  const loadLevel = useCallback(
+    (level: LevelDefinition) => {
+      clearDemoTimers();
+      setStageDemoPhase('idle');
+      completionHandledRef.current = false;
+      lastBeatIndexRef.current = 0;
+      prevLitCountRef.current = 0;
+      setWorldId(level.worldId);
+      setActiveLevel(level);
+      setBoardTiles(cloneTiles(level.tiles));
+      setHistory([]);
+      setMoves(0);
+      setElapsedSeconds(0);
+      setBeatTimeSeconds(0);
+      setSandhiProgress(0);
+      setTreeStarProgress(0);
+      setHintCoord(null);
+      setFreeUndoRemaining(FREE_UNDOS_PER_STAGE);
+      setFreezeSecondsRemaining(0);
+      setSparkUsed(false);
+      setLevelComplete(false);
+      setEarnedStars(0);
+      setPaused(false);
+      setTutorialStep(null);
+      setStageDemoDismissed(
+        !isFirstStageTutorialLevel(level) ||
+          progress.completedLevelIds.includes(level.id),
+      );
+      setScreen('play');
+    },
+    [clearDemoTimers, progress.completedLevelIds],
+  );
 
   const handleStartTutorial = useCallback(() => {
     audioManager.playWorldChime();
@@ -485,6 +566,11 @@ export default function App() {
     setScreen('settings');
   }, []);
 
+  const handleOpenStats = useCallback(() => {
+    audioManager.playTap();
+    setScreen('stats');
+  }, []);
+
   const handleSelectWorld = useCallback((nextWorldId: WorldId) => {
     audioManager.playWorldChime();
     setWorldId(nextWorldId);
@@ -507,6 +593,8 @@ export default function App() {
 
   const handleRestartLevel = useCallback(() => {
     audioManager.playTap();
+    clearDemoTimers();
+    setStageDemoPhase('idle');
     completionHandledRef.current = false;
     lastBeatIndexRef.current = 0;
     prevLitCountRef.current = 0;
@@ -524,7 +612,41 @@ export default function App() {
     setLevelComplete(false);
     setEarnedStars(0);
     setPaused(false);
-  }, [activeLevel]);
+  }, [activeLevel, clearDemoTimers]);
+
+  const handleWatchStageDemo = useCallback(() => {
+    if (!stageTutorial || paused || levelComplete) return;
+    clearDemoTimers();
+    setStageDemoDismissed(false);
+    setBoardTiles(cloneTiles(activeLevel.tiles));
+    setHistory([]);
+    setMoves(0);
+    setStageDemoPhase('idle');
+    const t1 = window.setTimeout(() => {
+      audioManager.playMirrorTurn();
+      audioManager.playBeam();
+      setStageDemoPhase('lit');
+    }, 320);
+    const t2 = window.setTimeout(() => {
+      setStageDemoPhase('idle');
+    }, 2050);
+    demoTimersRef.current = [t1, t2];
+  }, [stageTutorial, paused, levelComplete, clearDemoTimers, activeLevel.tiles]);
+
+  const handleDismissStageDemo = useCallback(() => {
+    audioManager.playTap();
+    clearDemoTimers();
+    setStageDemoPhase('idle');
+    setStageDemoDismissed(true);
+  }, [clearDemoTimers]);
+
+  const handleOpenStageDemo = useCallback(() => {
+    if (!stageTutorial) return;
+    audioManager.playTap();
+    clearDemoTimers();
+    setStageDemoPhase('idle');
+    setStageDemoDismissed(false);
+  }, [stageTutorial, clearDemoTimers]);
 
   const handleUndo = useCallback(() => {
     if (paused || levelComplete) return;
@@ -583,11 +705,15 @@ export default function App() {
 
     setProgress((prev) => consumeTool(prev, 'sparkHint').progress);
     const snapshot = cloneTiles(boardTiles);
-    const next = boardTiles.map((tile) =>
-      tile.col === target.col && tile.row === target.row
-        ? { ...tile, orientation: desired }
-        : { ...tile },
-    );
+    const next = boardTiles.map((tile) => {
+      if (tile.col !== target.col || tile.row !== target.row) {
+        return { ...tile };
+      }
+      if (tile.kind === 'arrow') {
+        return { ...tile, direction: desired as Direction };
+      }
+      return { ...tile, orientation: desired as MirrorOrientation };
+    });
     setHistory((h) => [...h, snapshot]);
     setBoardTiles(next);
     setHintCoord(target);
@@ -680,21 +806,43 @@ export default function App() {
         return;
       }
 
+      if (stageDemoPhase !== 'idle') {
+        clearDemoTimers();
+        setStageDemoPhase('idle');
+      }
+
       const idx = boardTiles.findIndex(
         (t) => t.col === coord.col && t.row === coord.row,
       );
       if (idx === -1) return;
       const tile = boardTiles[idx];
-      if (tile.kind !== 'mirror' || tile.locked || !tile.orientation) {
+      if (tile.locked) {
         return;
+      }
+      const isMirrorOrSplitter =
+        (tile.kind === 'mirror' || tile.kind === 'splitter') && tile.orientation;
+      const isArrow = tile.kind === 'arrow' && tile.direction;
+      if (!isMirrorOrSplitter && !isArrow) {
+        return;
+      }
+
+      if (stageDemoActive) {
+        setStageDemoDismissed(true);
       }
 
       const snapshot = cloneTiles(boardTiles);
       const next = cloneTiles(boardTiles);
-      next[idx] = {
-        ...tile,
-        orientation: toggleMirrorOrientation(tile.orientation),
-      };
+      if (isArrow && tile.direction) {
+        next[idx] = {
+          ...tile,
+          direction: rotateDirection(tile.direction),
+        };
+      } else if (tile.orientation) {
+        next[idx] = {
+          ...tile,
+          orientation: toggleMirrorOrientation(tile.orientation),
+        };
+      }
 
       setHistory((h) => [...h, snapshot]);
       setBoardTiles(next);
@@ -751,6 +899,7 @@ export default function App() {
     if (
       screen !== 'play' ||
       tutorialStep !== null ||
+      stageDemoPhase !== 'idle' ||
       levelComplete ||
       completionHandledRef.current
     ) {
@@ -780,6 +929,7 @@ export default function App() {
           stars,
           finalMoves,
           nextLevel?.id,
+          elapsedSeconds,
         );
         return upsertSavedPostcard(updated, {
           levelId: activeLevel.id,
@@ -800,6 +950,7 @@ export default function App() {
   }, [
     screen,
     tutorialStep,
+    stageDemoPhase,
     levelComplete,
     trace.allReceiversLit,
     trace.segments,
@@ -1016,6 +1167,7 @@ export default function App() {
           onSelectWorld={handleSelectWorld}
           onPreviewWorld={(nextWorld) => setWorldId(nextWorld)}
           onStartDaily={handleStartDaily}
+          onOpenStats={handleOpenStats}
           onOpenSettings={handleOpenSettings}
           onOpenTutorial={handleStartTutorial}
           onOpenLanding={() => {
@@ -1084,6 +1236,9 @@ export default function App() {
           bestMoves={progress.bestMovesByLevel[activeLevel.id]}
           hasNextLevel={hasNextLevel}
           tutorialStep={tutorialStep}
+          stageDemoActive={stageDemoActive}
+          stageDemoAvailable={stageTutorial !== null}
+          stageDemoPlaying={stageDemoPhase === 'lit'}
           reducedMotion={progress.reducedMotion}
           onBack={handleBack}
           onToggleMute={handleToggleMute}
@@ -1102,6 +1257,9 @@ export default function App() {
           onSkipTutorial={handleExitTutorialToPlay}
           onReplayTutorial={handleReplayTutorial}
           onFinishTutorial={handleExitTutorialToPlay}
+          onWatchStageDemo={handleWatchStageDemo}
+          onDismissStageDemo={handleDismissStageDemo}
+          onOpenStageDemo={handleOpenStageDemo}
           onSavePostcard={handleSavePostcard}
           onGoTitle={() => {
             audioManager.playTap();
@@ -1110,6 +1268,18 @@ export default function App() {
             setTutorialStep(null);
             setScreen('title');
           }}
+        />
+      ) : null}
+
+      {screen === 'stats' ? (
+        <StatsScreen
+          theme={theme}
+          progress={progress}
+          muted={progress.muted}
+          reducedMotion={progress.reducedMotion}
+          onToggleMute={handleToggleMute}
+          onBack={handleBack}
+          onPlayWorld={handleSelectWorld}
         />
       ) : null}
 

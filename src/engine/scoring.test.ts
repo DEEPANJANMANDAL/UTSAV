@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { traceLightPath } from './lightPath';
-import { calculateStarRating, findHintTile, formatTimer } from './scoring';
+import {
+  applySolutionToTiles,
+  calculateStarRating,
+  findHintTile,
+  formatTimer,
+} from './scoring';
+import { PUZZLE_EQUIPMENT } from './equipment';
 import { LEVELS } from '../levels/levels';
 
 test('calculateStarRating awards 3, 2, or 1 stars relative to par moves', () => {
@@ -21,22 +27,14 @@ test('formatTimer formats minutes and seconds cleanly', () => {
   assert.equal(formatTimer(-5), '0:00');
 });
 
-test('every level solution lights all targets and hint points to an unaligned mirror', () => {
+test('every level solution across all 54 stages lights all targets and hint points to an unaligned piece', () => {
+  assert.equal(LEVELS.length, 54);
   for (const level of LEVELS) {
     assert.ok(level.solution, `${level.id} should define a solution`);
     const initialHint = findHintTile(level, level.tiles);
     assert.ok(initialHint, `${level.id} should return a hint initially`);
 
-    const solvedTiles = level.tiles.map((tile) => {
-      if (tile.kind === 'mirror') {
-        const solvedOrientation = level.solution?.[`${tile.col},${tile.row}`];
-        if (solvedOrientation) {
-          return { ...tile, orientation: solvedOrientation };
-        }
-      }
-      return tile;
-    });
-
+    const { tiles: solvedTiles } = applySolutionToTiles(level);
     const result = traceLightPath(level.cols, level.rows, solvedTiles);
     assert.equal(
       result.allReceiversLit,
@@ -51,17 +49,18 @@ test('every level solution lights all targets and hint points to an unaligned mi
   }
 });
 
-test('all 8 Diwali levels rise in difficulty and solve in exactly parMoves with no loops', () => {
+test('all 18 Diwali levels rise in difficulty and solve in exactly parMoves with no loops', () => {
   const diwali = LEVELS.filter((l) => l.worldId === 'diwali').sort(
     (a, b) => a.number - b.number,
   );
-  assert.equal(diwali.length, 8);
+  assert.equal(diwali.length, 18);
 
   let prevPar = 0;
   for (let i = 0; i < diwali.length; i += 1) {
     const level = diwali[i];
     assert.equal(level.id, `diwali-${i + 1}`);
     assert.equal(level.number, i + 1);
+    assert.ok(level.sceneTheme && level.sceneTheme.length > 0, `${level.id} needs sceneTheme`);
     assert.ok(
       level.parMoves >= prevPar,
       `${level.id} parMoves (${level.parMoves}) should be >= ${prevPar}`,
@@ -75,27 +74,20 @@ test('all 8 Diwali levels rise in difficulty and solve in exactly parMoves with 
       `${level.id} should start unsolved`,
     );
 
-    let flips = 0;
-    const solvedTiles = level.tiles.map((tile) => {
-      if (tile.kind === 'mirror') {
-        const target = level.solution?.[`${tile.col},${tile.row}`];
-        assert.ok(target, `${level.id} mirror at ${tile.col},${tile.row} needs solution`);
-        if (tile.orientation !== target) {
-          flips += 1;
-        }
-        return { ...tile, orientation: target };
-      }
-      return tile;
-    });
-
+    const { tiles: solvedTiles, movesRequired } = applySolutionToTiles(level);
     assert.equal(
-      flips,
+      movesRequired,
       level.parMoves,
-      `${level.id} should require exactly parMoves (${level.parMoves}) flips, got ${flips}`,
+      `${level.id} should require exactly parMoves (${level.parMoves}) moves, got ${movesRequired}`,
     );
 
     const solvedTrace = traceLightPath(level.cols, level.rows, solvedTiles);
     assert.equal(solvedTrace.allReceiversLit, true, `${level.id} not solved`);
     assert.equal(solvedTrace.loopDetected, false, `${level.id} looped`);
   }
+});
+
+test('PUZZLE_EQUIPMENT documents all early and advanced optical equipment', () => {
+  const ids = PUZZLE_EQUIPMENT.map((item) => item.id);
+  assert.deepEqual(ids, ['mirror', 'arrow', 'splitter', 'portal', 'gate', 'ornament']);
 });
