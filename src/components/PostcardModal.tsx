@@ -26,6 +26,7 @@ interface PostcardModalProps {
   stars: number;
   moves: number;
   elapsedSeconds: number;
+  onSaveToVault?: (style: PostcardArtStyle) => void;
   onClose: () => void;
 }
 
@@ -39,6 +40,7 @@ export function PostcardModal({
   stars,
   moves,
   elapsedSeconds,
+  onSaveToVault,
   onClose,
 }: PostcardModalProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -126,7 +128,8 @@ export function PostcardModal({
       if (objectUrl) {
         window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
       }
-      setSavedNotice(`Saved ${filename}`);
+      onSaveToVault?.(style);
+      setSavedNotice(`Saved ${filename} · In Vault`);
     } finally {
       setSaving(false);
     }

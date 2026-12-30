@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Award,
+  BookOpen,
   Check,
+  Download,
+  Image as ImageIcon,
   Lock,
   Snowflake,
   Sparkles,
@@ -18,9 +21,29 @@ import {
   TOOLS_CATALOG,
 } from '../engine/collectibles';
 import type { PlayerStats, VaultBadge } from '../engine/lobby';
-import type { LanternSkinId, SavedProgress, ToolId } from '../engine/types';
+import { getArtStyleMeta } from '../engine/postcardArt';
+import {
+  exportPostcardPng,
+  POSTCARD_HEIGHT,
+  POSTCARD_WIDTH,
+  renderPostcardCanvas,
+} from '../engine/postcardRenderer';
+import { formatTimer } from '../engine/scoring';
+import type {
+  LanternSkinId,
+  SavedPostcard,
+  SavedProgress,
+  ToolId,
+} from '../engine/types';
+import {
+  getFestivalFactCards,
+  getSavedPostcards,
+  getUnlockedCharacters,
+} from '../engine/vault';
+import { LEVELS } from '../levels/levels';
 import { getWorldInfo } from '../levels/worlds';
 import { getWorldTheme, type WorldTheme } from '../styles/theme';
+import { FestivalCharacter } from './FestivalCharacters';
 
 interface VaultModalProps {
   theme: WorldTheme;
@@ -105,6 +128,50 @@ function ToolIcon({ toolId, color }: { toolId: ToolId; color: string }) {
   return <Undo2 className="h-4.5 w-4.5" style={{ color }} />;
 }
 
+function PostcardThumbnailCanvas({
+  postcard,
+}: {
+  postcard: SavedPostcard;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const worldName = getWorldInfo(postcard.worldId).name;
+
+  useEffect(() => {
+    if (!canvasRef.current) return;
+    renderPostcardCanvas(canvasRef.current, {
+      worldId: postcard.worldId,
+      worldName,
+      stageNumber: postcard.stageNumber,
+      stageTitle: postcard.stageTitle,
+      guideName: postcard.guideName,
+      cols: postcard.cols,
+      rows: postcard.rows,
+      segments: postcard.segments,
+      style: postcard.style,
+      stars: postcard.stars,
+      moves: postcard.moves,
+      formattedTime: formatTimer(postcard.elapsedSeconds),
+    });
+  }, [postcard, worldName]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={POSTCARD_WIDTH}
+      height={POSTCARD_HEIGHT}
+      className="aspect-[3/4] w-full rounded-lg border border-white/10"
+    />
+  );
+}
+
+type VaultTab =
+  | 'characters'
+  | 'lanterns'
+  | 'postcards'
+  | 'badges'
+  | 'facts'
+  | 'tools';
+
 export function VaultModal({
   theme,
   badges,
@@ -114,12 +181,51 @@ export function VaultModal({
   onCraftTool,
   onClose,
 }: VaultModalProps) {
-  const [tab, setTab] = useState<'lanterns' | 'tools' | 'keepsakes'>('lanterns');
-  const unlockedCount = badges.filter((b) => b.unlocked).length;
+  const [tab, setTab] = useState<VaultTab>('lanterns');
+  const [savedPostcardId, setSavedPostcardId] = useState<string | null>(null);
+
+  const unlockedBadgesCount = badges.filter((b) => b.unlocked).length;
   const availableStars = getAvailableStars(progress);
   const unlockedSkins = getUnlockedSkins(progress);
   const equippedSkin = getEquippedSkin(progress);
   const inventory = getToolInventory(progress);
+
+  const characters = getUnlockedCharacters(progress, LEVELS);
+  const unlockedCharCount = characters.filter((c) => c.unlocked).length;
+  const savedPostcards = getSavedPostcards(progress);
+  const factCards = getFestivalFactCards(progress, LEVELS);
+  const unlockedFactsCount = factCards.filter((f) => f.unlocked).length;
+
+  const handleDownloadSavedPostcard = (postcard: SavedPostcard) => {
+    const worldName = getWorldInfo(postcard.worldId).name;
+    const { blob, dataUrl, filename } = exportPostcardPng(postcard.levelId, {
+      worldId: postcard.worldId,
+      worldName,
+      stageNumber: postcard.stageNumber,
+      stageTitle: postcard.stageTitle,
+      guideName: postcard.guideName,
+      cols: postcard.cols,
+      rows: postcard.rows,
+      segments: postcard.segments,
+      style: postcard.style,
+      stars: postcard.stars,
+      moves: postcard.moves,
+      formattedTime: formatTimer(postcard.elapsedSeconds),
+    });
+
+    const objectUrl = blob ? URL.createObjectURL(blob) : null;
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl ?? dataUrl;
+    anchor.download = filename;
+    anchor.rel = 'noopener';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    if (objectUrl) {
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+    }
+    setSavedPostcardId(postcard.id);
+  };
 
   return (
     <div
@@ -131,7 +237,7 @@ export function VaultModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[86vh] w-full max-w-md flex-col gap-3.5 rounded-2xl border p-5"
+        className="flex max-h-[88dvh] w-full max-w-md flex-col gap-3 rounded-2xl border p-4 sm:p-5"
         style={{
           backgroundColor: theme.surfaceElevated,
           borderColor: theme.surfaceBorderStrong,
@@ -144,7 +250,7 @@ export function VaultModal({
               className="font-display text-xl font-semibold tracking-wider"
               style={{ color: theme.textPrimary }}
             >
-              Star Vault
+              Vault
             </h2>
             <p
               data-testid="vault-available-stars"
@@ -170,7 +276,7 @@ export function VaultModal({
           </button>
         </div>
 
-        {/* 3-Tab Switcher: Lanterns / Tools / Keepsakes */}
+        {/* 3x2 Vault Category Grid: Characters, Lanterns, Postcards, Badges, Facts, Tools */}
         <div
           role="tablist"
           aria-label="Vault sections"
@@ -182,9 +288,12 @@ export function VaultModal({
         >
           {(
             [
-              { id: 'lanterns', label: 'Lanterns' },
+              { id: 'characters', label: `Guides ${unlockedCharCount}/${characters.length}` },
+              { id: 'lanterns', label: `Lanterns ${unlockedSkins.length}/${LANTERN_SKINS.length}` },
+              { id: 'postcards', label: `Postcards (${savedPostcards.length})` },
+              { id: 'badges', label: `Badges ${unlockedBadgesCount}/${badges.length}` },
+              { id: 'facts', label: `Facts ${unlockedFactsCount}/${factCards.length}` },
               { id: 'tools', label: 'Tools' },
-              { id: 'keepsakes', label: `Badges ${unlockedCount}/${badges.length}` },
             ] as const
           ).map((item) => {
             const active = tab === item.id;
@@ -195,7 +304,7 @@ export function VaultModal({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setTab(item.id)}
-                className="h-8 rounded-lg text-xs font-semibold transition-colors"
+                className="h-8 rounded-lg px-1.5 text-[11px] font-semibold tracking-tight tabular-nums transition-colors"
                 style={{
                   backgroundColor: active ? theme.accent : 'transparent',
                   color: active ? theme.accentContrast : theme.textSecondary,
@@ -206,6 +315,82 @@ export function VaultModal({
             );
           })}
         </div>
+
+        {/* Tab: Unlocked Characters */}
+        {tab === 'characters' ? (
+          <div className="flex flex-col gap-2.5 overflow-y-auto pr-0.5">
+            {characters.map((entry) => {
+              const cTheme = getWorldTheme(entry.profile.worldId);
+              const worldName = getWorldInfo(entry.profile.worldId).name;
+              return (
+                <div
+                  key={entry.profile.id}
+                  data-vault-character={entry.profile.id}
+                  className="flex items-center gap-3 rounded-xl border p-3"
+                  style={{
+                    backgroundColor: entry.unlocked
+                      ? cTheme.accentSoft
+                      : theme.surface,
+                    borderColor: entry.unlocked
+                      ? cTheme.accent
+                      : theme.surfaceBorder,
+                    opacity: entry.unlocked ? 1 : 0.78,
+                  }}
+                >
+                  <div className="relative shrink-0">
+                    <FestivalCharacter
+                      characterId={entry.profile.id}
+                      mood={entry.unlocked ? 'happy' : 'idle'}
+                      variant="avatar"
+                      reducedMotion
+                      className={`h-14 w-14 ${entry.unlocked ? '' : 'grayscale opacity-50'}`}
+                    />
+                    {!entry.unlocked ? (
+                      <span
+                        className="absolute -right-1 -bottom-1 flex h-6 w-6 items-center justify-center rounded-lg border"
+                        style={{
+                          backgroundColor: theme.surfaceElevated,
+                          borderColor: theme.surfaceBorderStrong,
+                          color: theme.textMuted,
+                        }}
+                      >
+                        <Lock className="h-3 w-3" />
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p
+                        className="text-sm font-semibold"
+                        style={{ color: theme.textPrimary }}
+                      >
+                        {entry.profile.name}
+                      </p>
+                      <span
+                        className="text-[10px] font-semibold uppercase tracking-wider"
+                        style={{
+                          color: entry.unlocked ? cTheme.accent : theme.textMuted,
+                        }}
+                      >
+                        {worldName} · {entry.profile.role}
+                      </span>
+                    </div>
+                    <p
+                      className="mt-1 text-xs leading-snug"
+                      style={{
+                        color: entry.unlocked
+                          ? theme.textSecondary
+                          : theme.textMuted,
+                      }}
+                    >
+                      {entry.unlocked ? entry.bio : entry.unlockHint}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
 
         {/* Tab 1: Collectible Lantern Skins */}
         {tab === 'lanterns' ? (
@@ -388,14 +573,93 @@ export function VaultModal({
           </div>
         ) : null}
 
-        {/* Tab 3: Keepsakes / Badges */}
-        {tab === 'keepsakes' ? (
+        {/* Tab: Saved Beam-Art Postcards */}
+        {tab === 'postcards' ? (
+          <div className="flex flex-1 flex-col overflow-y-auto pr-0.5">
+            {savedPostcards.length === 0 ? (
+              <div
+                data-testid="vault-postcards-empty"
+                className="flex flex-col items-center gap-2 rounded-xl border p-6 text-center"
+                style={{
+                  backgroundColor: theme.surface,
+                  borderColor: theme.surfaceBorder,
+                }}
+              >
+                <ImageIcon className="h-7 w-7" style={{ color: theme.accent }} />
+                <p
+                  className="text-sm font-semibold"
+                  style={{ color: theme.textPrimary }}
+                >
+                  No Postcards Saved Yet
+                </p>
+                <p className="text-xs leading-relaxed" style={{ color: theme.textMuted }}>
+                  Clear any stage to turn your solved light path into Rangoli, Alpona, or Snowflake art.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5">
+                {savedPostcards.map((postcard) => {
+                  const styleMeta = getArtStyleMeta(postcard.style);
+                  const justSaved = savedPostcardId === postcard.id;
+                  return (
+                    <div
+                      key={postcard.id}
+                      data-vault-postcard={postcard.id}
+                      className="flex flex-col gap-2 rounded-xl border p-2.5"
+                      style={{
+                        backgroundColor: theme.surface,
+                        borderColor: theme.surfaceBorder,
+                      }}
+                    >
+                      <PostcardThumbnailCanvas postcard={postcard} />
+                      <div>
+                        <p
+                          className="truncate text-xs font-semibold"
+                          style={{ color: theme.textPrimary }}
+                        >
+                          {postcard.stageTitle}
+                        </p>
+                        <p
+                          className="text-[11px] tabular-nums"
+                          style={{ color: theme.accent }}
+                        >
+                          {styleMeta.label} · {postcard.stars}★
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadSavedPostcard(postcard)}
+                        className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold transition-transform active:scale-95"
+                        style={{
+                          backgroundColor: theme.surfaceElevated,
+                          borderColor: theme.accent,
+                          color: theme.accent,
+                        }}
+                      >
+                        {justSaved ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        <span>{justSaved ? 'Saved PNG' : 'Download PNG'}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        {/* Tab: Badges */}
+        {tab === 'badges' ? (
           <div className="grid grid-cols-2 gap-2.5 overflow-y-auto pr-0.5">
             {badges.map((badge) => {
               const bTheme = getWorldTheme(badge.accentWorld);
               return (
                 <div
                   key={badge.id}
+                  data-vault-badge={badge.id}
                   className="flex flex-col gap-1.5 rounded-xl border p-3"
                   style={{
                     backgroundColor: badge.unlocked
@@ -449,6 +713,71 @@ export function VaultModal({
                     style={{ color: theme.textMuted }}
                   >
                     {badge.requirement}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {/* Tab: Festival Fact Cards */}
+        {tab === 'facts' ? (
+          <div className="flex flex-col gap-2.5 overflow-y-auto pr-0.5">
+            {factCards.map((card) => {
+              const fTheme = getWorldTheme(card.worldId);
+              const worldName = getWorldInfo(card.worldId).name;
+              return (
+                <div
+                  key={card.id}
+                  data-vault-fact={card.id}
+                  className="flex flex-col gap-1.5 rounded-xl border p-3.5"
+                  style={{
+                    backgroundColor: card.unlocked
+                      ? fTheme.accentSoft
+                      : theme.surface,
+                    borderColor: card.unlocked
+                      ? fTheme.accent
+                      : theme.surfaceBorder,
+                    opacity: card.unlocked ? 1 : 0.78,
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider"
+                      style={{
+                        color: card.unlocked ? fTheme.accent : theme.textMuted,
+                      }}
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                      {worldName} · {card.traditionTag}
+                    </span>
+                    {card.unlocked ? (
+                      <Check
+                        className="h-3.5 w-3.5"
+                        style={{ color: fTheme.accent }}
+                      />
+                    ) : (
+                      <Lock
+                        className="h-3.5 w-3.5"
+                        style={{ color: theme.textMuted }}
+                      />
+                    )}
+                  </div>
+                  <p
+                    className="font-display text-sm font-semibold tracking-wide"
+                    style={{ color: theme.textPrimary }}
+                  >
+                    {card.title}
+                  </p>
+                  <p
+                    className="text-xs leading-relaxed"
+                    style={{
+                      color: card.unlocked
+                        ? theme.textSecondary
+                        : theme.textMuted,
+                    }}
+                  >
+                    {card.unlocked ? card.fact : `Locked · ${card.unlockHint}`}
                   </p>
                 </div>
               );

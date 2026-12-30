@@ -6,6 +6,7 @@ import {
   getToolInventory,
   getUnlockedSkins,
 } from './collectibles';
+import { sanitizeSavedPostcards } from './vault';
 import type { SavedProgress } from './types';
 
 export const PROGRESS_STORAGE_KEY = 'utsav_path_of_light_progress_v1';
@@ -26,6 +27,7 @@ export const DEFAULT_PROGRESS: SavedProgress = {
   unlockedLanternSkins: ['classic-brass'],
   equippedLanternSkin: 'classic-brass',
   toolInventory: { ...DEFAULT_TOOL_INVENTORY },
+  savedPostcards: [],
 };
 
 function isValidWorldId(value: unknown): value is WorldId {
@@ -71,6 +73,7 @@ export function createEmptyProgress(): SavedProgress {
     unlockedLanternSkins: ['classic-brass'],
     equippedLanternSkin: 'classic-brass',
     toolInventory: { ...DEFAULT_TOOL_INVENTORY },
+    savedPostcards: [],
   };
 }
 
@@ -165,6 +168,7 @@ export function loadProgress(): SavedProgress {
       unlockedLanternSkins: unlockedSkins,
       equippedLanternSkin: equippedSkin,
       toolInventory: getToolInventory(parsed as SavedProgress),
+      savedPostcards: sanitizeSavedPostcards(parsed.savedPostcards),
     };
   } catch {
     return createEmptyProgress();

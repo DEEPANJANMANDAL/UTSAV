@@ -69,6 +69,25 @@ export type ToolId = 'sparkHint' | 'timeFreeze' | 'extraUndo';
 
 export type ToolInventory = Record<ToolId, number>;
 
+export type PostcardArtStyleId = 'rangoli' | 'alpona' | 'snowflake';
+
+export interface SavedPostcard {
+  id: string;
+  levelId: string;
+  worldId: WorldId;
+  stageNumber: number;
+  stageTitle: string;
+  guideName: string;
+  cols: number;
+  rows: number;
+  segments: BeamSegment[];
+  style: PostcardArtStyleId;
+  stars: number;
+  moves: number;
+  elapsedSeconds: number;
+  savedAt: number;
+}
+
 export interface SavedProgress {
   muted: boolean;
   masterVolume?: number;
@@ -85,6 +104,7 @@ export interface SavedProgress {
   unlockedLanternSkins?: LanternSkinId[];
   equippedLanternSkin?: LanternSkinId;
   toolInventory?: ToolInventory;
+  savedPostcards?: SavedPostcard[];
 }
 
 export interface BeamSegment {

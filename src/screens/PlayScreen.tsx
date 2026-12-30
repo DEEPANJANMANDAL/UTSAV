@@ -20,6 +20,7 @@ import {
 import { computeBoardLayout } from '../engine/canvasRenderer';
 import { getVaultBadges } from '../engine/lobby';
 import { formatTimer } from '../engine/scoring';
+import type { PostcardArtStyle } from '../engine/postcardArt';
 import { TUTORIAL_STEPS, type TutorialStep } from '../engine/tutorial';
 import type {
   BeamSegment,
@@ -78,6 +79,7 @@ interface PlayScreenProps {
   onSkipTutorial?: () => void;
   onReplayTutorial?: () => void;
   onFinishTutorial?: () => void;
+  onSavePostcard?: (style: PostcardArtStyle) => void;
 }
 
 export function PlayScreen({
@@ -125,6 +127,7 @@ export function PlayScreen({
   onSkipTutorial,
   onReplayTutorial,
   onFinishTutorial,
+  onSavePostcard,
 }: PlayScreenProps) {
   const world = getWorldInfo(level.worldId);
   const companion = getCharacterForWorld(level.worldId);
@@ -885,6 +888,7 @@ export function PlayScreen({
         stars={earnedStars}
         moves={moves}
         elapsedSeconds={elapsedSeconds}
+        onSaveToVault={onSavePostcard}
         onClose={() => setPostcardOpen(false)}
       />
       {/* Interactive Tutorial Complete modal */}

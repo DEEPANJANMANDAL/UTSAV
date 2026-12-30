@@ -17,6 +17,7 @@ import {
   TIME_FREEZE_DURATION_SECONDS,
   unlockLanternSkin,
 } from './engine/collectibles';
+import { getCharacterForWorld } from './engine/characters';
 import { getDailyPuzzle } from './engine/lobby';
 import {
   tileKey,
@@ -24,6 +25,10 @@ import {
   traceLightPath,
 } from './engine/lightPath';
 import { getBackScreen, getBodyGameState } from './engine/navigation';
+import {
+  getDefaultArtStyleForWorld,
+  type PostcardArtStyle,
+} from './engine/postcardArt';
 import { calculateStarRating, findHintTile } from './engine/scoring';
 import {
   clearProgress,
@@ -31,6 +36,7 @@ import {
   recordLevelCompletion,
   saveProgress,
 } from './engine/storage';
+import { upsertSavedPostcard } from './engine/vault';
 import {
   advanceTutorial,
   isTutorialTileAllowed,
@@ -763,25 +769,69 @@ export default function App() {
       setLevelComplete(true);
 
       const nextLevel = getNextLevelInWorld(activeLevel);
-      setProgress((prev) =>
-        recordLevelCompletion(
+      const finalMoves = Math.max(1, moves);
+      const guideProfile = getCharacterForWorld(activeLevel.worldId);
+      const defaultPostcardStyle = getDefaultArtStyleForWorld(activeLevel.worldId);
+
+      setProgress((prev) => {
+        const updated = recordLevelCompletion(
           prev,
           activeLevel.id,
           stars,
-          Math.max(1, moves),
+          finalMoves,
           nextLevel?.id,
-        ),
-      );
+        );
+        return upsertSavedPostcard(updated, {
+          levelId: activeLevel.id,
+          worldId: activeLevel.worldId,
+          stageNumber: activeLevel.number,
+          stageTitle: activeLevel.title,
+          guideName: guideProfile.name,
+          cols: activeLevel.cols,
+          rows: activeLevel.rows,
+          segments: trace.segments,
+          style: defaultPostcardStyle,
+          stars,
+          moves: finalMoves,
+          elapsedSeconds,
+        });
+      });
     }
   }, [
     screen,
     tutorialStep,
     levelComplete,
     trace.allReceiversLit,
+    trace.segments,
     moves,
+    elapsedSeconds,
     sparkUsed,
     activeLevel,
   ]);
+
+  const handleSavePostcard = useCallback(
+    (style: PostcardArtStyle) => {
+      const guideProfile = getCharacterForWorld(activeLevel.worldId);
+      const finalMoves = Math.max(1, moves);
+      setProgress((prev) =>
+        upsertSavedPostcard(prev, {
+          levelId: activeLevel.id,
+          worldId: activeLevel.worldId,
+          stageNumber: activeLevel.number,
+          stageTitle: activeLevel.title,
+          guideName: guideProfile.name,
+          cols: activeLevel.cols,
+          rows: activeLevel.rows,
+          segments: trace.segments,
+          style,
+          stars: earnedStars > 0 ? earnedStars : calculateStarRating(finalMoves, activeLevel.parMoves),
+          moves: finalMoves,
+          elapsedSeconds,
+        }),
+      );
+    },
+    [activeLevel, moves, trace.segments, earnedStars, elapsedSeconds],
+  );
 
   // Play target chime when an additional lamp/bauble lights up mid-level
   useEffect(() => {
@@ -1052,6 +1102,7 @@ export default function App() {
           onSkipTutorial={handleExitTutorialToPlay}
           onReplayTutorial={handleReplayTutorial}
           onFinishTutorial={handleExitTutorialToPlay}
+          onSavePostcard={handleSavePostcard}
           onGoTitle={() => {
             audioManager.playTap();
             setPaused(false);
