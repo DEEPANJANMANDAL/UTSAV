@@ -55,6 +55,8 @@ export interface LevelDefinition {
   title: string;
   subtitle: string;
   sceneTheme?: string;
+  isDaily?: boolean;
+  dailyDateKey?: string;
   cols: number;
   rows: number;
   parMoves: number;
@@ -102,6 +104,12 @@ export interface SavedPostcard {
   savedAt: number;
 }
 
+export interface DailyBestRecord {
+  stars: number;
+  moves: number;
+  elapsedSeconds: number;
+}
+
 export interface SavedProgress {
   muted: boolean;
   masterVolume?: number;
@@ -115,6 +123,8 @@ export interface SavedProgress {
   bestStarsByLevel: Record<string, number>;
   bestMovesByLevel: Record<string, number>;
   bestTimeSecondsByLevel?: Record<string, number>;
+  dailyCompletedDates?: string[];
+  dailyBestByDate?: Record<string, DailyBestRecord>;
   spentStars?: number;
   unlockedLanternSkins?: LanternSkinId[];
   equippedLanternSkin?: LanternSkinId;

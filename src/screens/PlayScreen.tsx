@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Flame,
   Layers,
   Lightbulb,
   RotateCcw,
@@ -20,6 +21,11 @@ import {
   resolveCharacterMood,
 } from '../engine/characters';
 import { computeBoardLayout } from '../engine/canvasRenderer';
+import {
+  formatDateKey,
+  formatDisplayDate,
+  getDailyStreakInfo,
+} from '../engine/dailyPuzzle';
 import { PUZZLE_EQUIPMENT } from '../engine/equipment';
 import { getVaultBadges } from '../engine/lobby';
 import { formatTimer } from '../engine/scoring';
@@ -163,6 +169,10 @@ export function PlayScreen({
   const [vaultOpen, setVaultOpen] = useState(false);
   const [equipmentOpen, setEquipmentOpen] = useState(false);
   const vaultBadges = getVaultBadges(progress, LEVELS);
+  const isDaily = Boolean(level.isDaily);
+  const dailyDateKey = level.dailyDateKey ?? formatDateKey();
+  const dailyDisplayDate = formatDisplayDate(dailyDateKey);
+  const dailyStreak = getDailyStreakInfo(progress, dailyDateKey);
 
   useEffect(() => {
     if (!completed) {
@@ -278,14 +288,22 @@ export function PlayScreen({
           subtitle={
             isTutorial
               ? 'Interactive Demo'
-              : level.sceneTheme
-                ? `${world.name} · Stage ${level.number} · ${level.sceneTheme}`
-                : `${world.name} · Stage ${level.number}`
+              : isDaily
+                ? `Daily · ${dailyDisplayDate} · ${world.name}`
+                : level.sceneTheme
+                  ? `${world.name} · Stage ${level.number} · ${level.sceneTheme}`
+                  : `${world.name} · Stage ${level.number}`
           }
           theme={theme}
           muted={muted}
           onBack={onBack}
-          backLabel={isTutorial ? 'Exit tutorial' : 'Back to stages'}
+          backLabel={
+            isTutorial
+              ? 'Exit tutorial'
+              : isDaily
+                ? 'Back to lobby'
+                : 'Back to stages'
+          }
           onToggleMute={onToggleMute}
           onPause={isTutorial ? undefined : onTogglePause}
         />
@@ -885,18 +903,22 @@ export function PlayScreen({
                 className="font-display text-2xl font-semibold tracking-wider"
                 style={{ color: theme.textPrimary }}
               >
-                {level.isSandhiFinale
-                  ? 'Sandhi Puja'
-                  : level.isTreeStarFinale
-                    ? 'Tree Star Lit'
-                    : 'Lamp Lit'}
+                {isDaily
+                  ? 'Daily Solved'
+                  : level.isSandhiFinale
+                    ? 'Sandhi Puja'
+                    : level.isTreeStarFinale
+                      ? 'Tree Star Lit'
+                      : 'Lamp Lit'}
               </h2>
               <p className="text-xs" style={{ color: theme.accent }}>
-                {level.isSandhiFinale
-                  ? `${sandhiLitCount}/108 lamps lit`
-                  : level.isTreeStarFinale
-                    ? 'The snowy village glows golden'
-                    : `${world.name} · ${level.title}`}
+                {isDaily
+                  ? `${dailyDisplayDate} · ${world.name} · ${level.title}`
+                  : level.isSandhiFinale
+                    ? `${sandhiLitCount}/108 lamps lit`
+                    : level.isTreeStarFinale
+                      ? 'The snowy village glows golden'
+                      : `${world.name} · ${level.title}`}
               </p>
               <p
                 className="mt-0.5 text-xs italic"
@@ -925,6 +947,28 @@ export function PlayScreen({
                   : ` · Par ${level.parMoves} moves`}
               </p>
             </div>
+
+            {isDaily ? (
+              <div
+                data-testid="daily-streak-banner"
+                className="flex items-center justify-between rounded-xl border px-3 py-2 text-xs tabular-nums"
+                style={{
+                  backgroundColor: theme.surface,
+                  borderColor: theme.accent,
+                }}
+              >
+                <span
+                  className="inline-flex items-center gap-1.5 font-semibold"
+                  style={{ color: theme.accent }}
+                >
+                  <Flame className="h-4 w-4 fill-current shrink-0" />
+                  <span>{dailyStreak.currentStreak}-Day Streak</span>
+                </span>
+                <span style={{ color: theme.textSecondary }}>
+                  Best {dailyStreak.bestStreak}d
+                </span>
+              </div>
+            ) : null}
 
             <div
               className="grid grid-cols-3 border-y py-2.5 text-center tabular-nums"
@@ -987,6 +1031,19 @@ export function PlayScreen({
                   }}
                 >
                   Next Stage
+                </button>
+              ) : isDaily ? (
+                <button
+                  type="button"
+                  data-start="true"
+                  onClick={onGoTitle}
+                  className="h-11 w-full rounded-xl text-sm font-semibold transition-transform active:scale-[0.98]"
+                  style={{
+                    backgroundColor: theme.accent,
+                    color: theme.accentContrast,
+                  }}
+                >
+                  Back to Lobby
                 </button>
               ) : (
                 <button

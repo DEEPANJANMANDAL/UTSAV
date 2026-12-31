@@ -8,7 +8,7 @@ import {
 import { createEmptyProgress } from './storage';
 import { LEVELS } from '../levels/levels';
 
-test('getDailyPuzzle picks deterministically per UTC date and rotates across days', () => {
+test('getDailyPuzzle generates deterministically per UTC date and rotates across days', () => {
   const dayA = new Date('2026-12-27T08:00:00Z');
   const dayASecondCall = new Date('2026-12-27T23:59:59Z');
   const dayB = new Date('2026-12-28T08:00:00Z');
@@ -19,9 +19,14 @@ test('getDailyPuzzle picks deterministically per UTC date and rotates across day
 
   assert.equal(puzzle1.dateKey, '2026-12-27');
   assert.equal(puzzle1.displayDate, 'Dec 27');
+  assert.equal(puzzle1.level.id, 'daily-2026-12-27');
+  assert.equal(puzzle1.level.isDaily, true);
+  assert.equal(puzzle1.level.dailyDateKey, '2026-12-27');
   assert.equal(puzzle1.level.id, puzzle2.level.id);
+  assert.deepEqual(puzzle1.level.tiles, puzzle2.level.tiles);
   assert.equal(puzzle3.dateKey, '2026-12-28');
-  assert.ok(LEVELS.some((l) => l.id === puzzle1.level.id));
+  assert.equal(puzzle3.level.id, 'daily-2026-12-28');
+  assert.notEqual(puzzle1.level.id, puzzle3.level.id);
 });
 
 test('computePlayerStats and getVaultBadges reflect saved progress accurately', () => {

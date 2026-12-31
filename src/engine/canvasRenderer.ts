@@ -15,6 +15,7 @@ import type {
   TileConfig,
   TraceResult,
 } from './types';
+import type { BurstParticle } from './visualEffects';
 
 export interface BoardLayout {
   originX: number;
@@ -1296,6 +1297,78 @@ function drawTreeStarCelebration(
   ctx.restore();
 }
 
+function drawSnowflakeCrystal(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  rotation: number,
+  color: string,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1, radius * 0.24);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i += 1) {
+    const a = (Math.PI / 3) * i;
+    const dx = Math.cos(a) * radius;
+    const dy = Math.sin(a) * radius;
+    ctx.beginPath();
+    ctx.moveTo(-dx, -dy);
+    ctx.lineTo(dx, dy);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawBurstParticles(
+  ctx: CanvasRenderingContext2D,
+  burstParticles: readonly BurstParticle[],
+  reducedMotion: boolean,
+): void {
+  if (reducedMotion || burstParticles.length === 0) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < burstParticles.length; i += 1) {
+    const p = burstParticles[i];
+    const progress = Math.min(1, p.life / Math.max(0.01, p.maxLife));
+    const alpha = Math.max(0, 1 - progress * progress);
+
+    if (p.kind === 'snow-crystal') {
+      ctx.globalAlpha = alpha * 0.92;
+      drawSnowflakeCrystal(ctx, p.x, p.y, p.size * 1.45, p.rotation, p.color);
+    } else if (p.kind === 'petal') {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rotation);
+      ctx.globalAlpha = alpha * 0.88;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.size * 1.5, p.size * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      // Glowing diya-spark or firework tail streak
+      ctx.globalAlpha = alpha * 0.65;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = p.size * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(p.prevX, p.prevY);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.kind === 'firework' ? p.color : '#FFF9DF';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (1 - progress * 0.35), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 export function renderFrame(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -1309,6 +1382,7 @@ export function renderFrame(
   backdropCache?: BackdropCache | null,
   illumination = 0,
   parallax: ParallaxOffset = { x: 0, y: 0 },
+  burstParticles: readonly BurstParticle[] = [],
 ): BoardLayout | null {
   ctx.save();
 
@@ -1390,15 +1464,53 @@ export function renderFrame(
     );
   }
 
-  // Ambient particles (pooled)
+  // Ambient particles (world-styled embers, petals, crystal snow)
   for (let i = 0; i < particles.length; i += 1) {
     const p = particles[i];
+    const color = theme.particleColors[p.colorIndex % theme.particleColors.length];
     const twinkle = reducedMotion ? 1 : 0.65 + Math.sin(p.phase * 1.6) * 0.35;
     ctx.globalAlpha = p.alpha * twinkle;
-    ctx.fillStyle = theme.particleColors[p.colorIndex % theme.particleColors.length];
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-    ctx.fill();
+
+    if (theme.particleStyle === 'embers') {
+      // Soft glowing diya ember halo + warm core
+      ctx.fillStyle = color;
+      ctx.globalAlpha = p.alpha * twinkle * 0.34;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = p.alpha * twinkle;
+      ctx.fillStyle = '#FFF5CE';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(1, p.radius * 0.85), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (theme.particleStyle === 'petals') {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(reducedMotion ? i * 0.6 : p.phase * 0.7);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.radius * 1.55, p.radius * 0.82, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      // Snow: alternate soft bokeh flakes and crisp 6-point crystal stars
+      if (i % 2 === 0 && p.radius > 1.7) {
+        drawSnowflakeCrystal(
+          ctx,
+          p.x,
+          p.y,
+          p.radius * 1.45,
+          reducedMotion ? i * 0.4 : p.phase * 0.35,
+          color,
+        );
+      } else {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
   ctx.globalAlpha = 1;
 
@@ -1416,6 +1528,9 @@ export function renderFrame(
     }
     drawBoard(ctx, layout, board, theme, motifTime, reducedMotion ? 0.9 : 1);
   }
+
+  // Interactive tap sparks, snow crystals & win fireworks
+  drawBurstParticles(ctx, burstParticles, reducedMotion);
 
   ctx.restore();
   return layout;

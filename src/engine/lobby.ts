@@ -1,15 +1,16 @@
 import {
+  formatDateKey,
+  generateDailyPuzzle,
+  type DailyPuzzleInfo,
+} from './dailyPuzzle';
+import {
   countCompletedInWorld,
   sumStarsForWorld,
 } from './navigation';
 import type { LevelDefinition, SavedProgress } from './types';
 import { WORLD_ORDER, type WorldId } from '../styles/theme';
 
-export interface DailyPuzzleInfo {
-  dateKey: string;
-  displayDate: string;
-  level: LevelDefinition;
-}
+export type { DailyPuzzleInfo };
 
 export interface WorldStatBreakdown {
   id: WorldId;
@@ -38,47 +39,13 @@ export interface VaultBadge {
   accentWorld: WorldId;
 }
 
-const SHORT_MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-export function formatDateKey(date: Date): string {
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(date.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
+export { formatDateKey };
 
 export function getDailyPuzzle(
-  allLevels: readonly LevelDefinition[],
+  _allLevels?: readonly LevelDefinition[],
   date: Date = new Date(),
 ): DailyPuzzleInfo {
-  const dateKey = formatDateKey(date);
-  const displayDate = `${SHORT_MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}`;
-
-  // Deterministic hash from UTC YYYY-MM-DD
-  let hash = 2166136261;
-  for (let i = 0; i < dateKey.length; i += 1) {
-    hash ^= dateKey.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const index = Math.abs(hash) % Math.max(1, allLevels.length);
-  return {
-    dateKey,
-    displayDate,
-    level: allLevels[index],
-  };
+  return generateDailyPuzzle(date);
 }
 
 export function computePlayerStats(

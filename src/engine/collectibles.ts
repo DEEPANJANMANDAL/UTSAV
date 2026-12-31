@@ -128,6 +128,11 @@ export function getTotalEarnedStars(progress: SavedProgress): number {
       total += Math.min(3, Math.round(val));
     }
   }
+  for (const rec of Object.values(progress.dailyBestByDate ?? {})) {
+    if (rec && typeof rec.stars === 'number' && Number.isFinite(rec.stars) && rec.stars > 0) {
+      total += Math.min(3, Math.round(rec.stars));
+    }
+  }
   return total;
 }
 

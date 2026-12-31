@@ -6,8 +6,9 @@ import {
   getToolInventory,
   getUnlockedSkins,
 } from './collectibles';
+import { isValidDateKey } from './dailyPuzzle';
 import { sanitizeSavedPostcards } from './vault';
-import type { SavedProgress } from './types';
+import type { DailyBestRecord, SavedProgress } from './types';
 
 export const PROGRESS_STORAGE_KEY = 'utsav_path_of_light_progress_v1';
 
@@ -24,6 +25,8 @@ export const DEFAULT_PROGRESS: SavedProgress = {
   bestStarsByLevel: {},
   bestMovesByLevel: {},
   bestTimeSecondsByLevel: {},
+  dailyCompletedDates: [],
+  dailyBestByDate: {},
   spentStars: 0,
   unlockedLanternSkins: ['classic-brass'],
   equippedLanternSkin: 'classic-brass',
@@ -61,6 +64,46 @@ function sanitizeNumberRecord(value: unknown, allowZero = false): Record<string,
   return result;
 }
 
+function sanitizeDailyCompletedDates(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return Array.from(new Set(value.filter(isValidDateKey))).sort();
+}
+
+function sanitizeDailyBestByDate(
+  value: unknown,
+): Record<string, DailyBestRecord> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return {};
+  }
+  const result: Record<string, DailyBestRecord> = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!isValidDateKey(key) || !raw || typeof raw !== 'object') {
+      continue;
+    }
+    const rec = raw as Partial<DailyBestRecord>;
+    if (
+      typeof rec.stars === 'number' &&
+      Number.isFinite(rec.stars) &&
+      rec.stars >= 1 &&
+      typeof rec.moves === 'number' &&
+      Number.isFinite(rec.moves) &&
+      rec.moves >= 1 &&
+      typeof rec.elapsedSeconds === 'number' &&
+      Number.isFinite(rec.elapsedSeconds) &&
+      rec.elapsedSeconds >= 0
+    ) {
+      result[key] = {
+        stars: Math.max(1, Math.min(3, Math.round(rec.stars))),
+        moves: Math.max(1, Math.round(rec.moves)),
+        elapsedSeconds: Math.round(rec.elapsedSeconds),
+      };
+    }
+  }
+  return result;
+}
+
 export function createEmptyProgress(): SavedProgress {
   return {
     muted: DEFAULT_PROGRESS.muted,
@@ -75,6 +118,8 @@ export function createEmptyProgress(): SavedProgress {
     bestStarsByLevel: {},
     bestMovesByLevel: {},
     bestTimeSecondsByLevel: {},
+    dailyCompletedDates: [],
+    dailyBestByDate: {},
     spentStars: 0,
     unlockedLanternSkins: ['classic-brass'],
     equippedLanternSkin: 'classic-brass',
@@ -142,6 +187,54 @@ export function recordLevelCompletion(
   };
 }
 
+export function recordDailyCompletion(
+  prev: SavedProgress,
+  dateKey: string,
+  stars: number,
+  moves: number,
+  solveTimeSeconds = 0,
+): SavedProgress {
+  if (!isValidDateKey(dateKey)) {
+    return prev;
+  }
+  const safeStars = Math.max(1, Math.min(3, Math.round(stars)));
+  const safeMoves = Math.max(1, Math.round(moves));
+  const safeTime =
+    typeof solveTimeSeconds === 'number' &&
+    Number.isFinite(solveTimeSeconds) &&
+    solveTimeSeconds >= 0
+      ? Math.round(solveTimeSeconds)
+      : 0;
+
+  const existingDates = prev.dailyCompletedDates ?? [];
+  const dailyCompletedDates = existingDates.includes(dateKey)
+    ? [...existingDates].sort()
+    : [...existingDates, dateKey].sort();
+
+  const prevDailyBest = prev.dailyBestByDate ?? {};
+  const existing = prevDailyBest[dateKey];
+  const nextRecord: DailyBestRecord = existing
+    ? {
+        stars: Math.max(existing.stars, safeStars),
+        moves: Math.min(existing.moves, safeMoves),
+        elapsedSeconds: Math.min(existing.elapsedSeconds, safeTime),
+      }
+    : {
+        stars: safeStars,
+        moves: safeMoves,
+        elapsedSeconds: safeTime,
+      };
+
+  return {
+    ...prev,
+    dailyCompletedDates,
+    dailyBestByDate: {
+      ...prevDailyBest,
+      [dateKey]: nextRecord,
+    },
+  };
+}
+
 export function loadProgress(): SavedProgress {
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
@@ -189,6 +282,8 @@ export function loadProgress(): SavedProgress {
       bestStarsByLevel: sanitizeNumberRecord(parsed.bestStarsByLevel),
       bestMovesByLevel: sanitizeNumberRecord(parsed.bestMovesByLevel),
       bestTimeSecondsByLevel: sanitizeNumberRecord(parsed.bestTimeSecondsByLevel, true),
+      dailyCompletedDates: sanitizeDailyCompletedDates(parsed.dailyCompletedDates),
+      dailyBestByDate: sanitizeDailyBestByDate(parsed.dailyBestByDate),
       spentStars,
       unlockedLanternSkins: unlockedSkins,
       equippedLanternSkin: equippedSkin,

@@ -15,6 +15,14 @@ import {
   computeAmbientDrift,
 } from '../engine/parallax';
 import type { GridCoord } from '../engine/types';
+import {
+  createDiyaSparkBurst,
+  createFireworkBurst,
+  createPetalBurst,
+  createSnowFlurryBurst,
+  stepBurstParticles,
+  type BurstParticle,
+} from '../engine/visualEffects';
 import type { WorldTheme } from '../styles/theme';
 
 interface GameCanvasProps {
@@ -55,6 +63,7 @@ export function GameCanvas({
 
   const layoutRef = useRef<BoardLayout | null>(null);
   const sizeRef = useRef({ width: 390, height: 844 });
+  const burstParticlesRef = useRef<BurstParticle[]>([]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -97,6 +106,9 @@ export function GameCanvas({
     const pointerParallax = { x: 0, y: 0 };
     const currentParallax = { x: 0, y: 0 };
     let pointerActive = 0;
+    let wasCompleted = Boolean(stateRef.current.board?.completed);
+    let diyaSparkTimer = 0.4;
+    const scheduledBursts: Array<{ at: number; xFrac: number; yFrac: number; palette: string[] }> = [];
 
     const handlePointerMove = (e: PointerEvent) => {
       const { width, height } = sizeRef.current;
@@ -115,6 +127,67 @@ export function GameCanvas({
 
       const current = stateRef.current;
       const { width, height } = sizeRef.current;
+
+      const isCompletedNow = Boolean(current.showBoard && current.board?.completed);
+      if (isCompletedNow && !wasCompleted && !current.reducedMotion) {
+        const fwPalette = [
+          current.theme.accent,
+          current.theme.secondaryAccent,
+          current.theme.beamCore,
+          '#EA6D89',
+        ];
+        burstParticlesRef.current.push(
+          ...createFireworkBurst(width * 0.5, height * 0.24, fwPalette, 34, false),
+        );
+        scheduledBursts.push(
+          { at: elapsed + 0.26, xFrac: 0.25, yFrac: 0.2, palette: fwPalette },
+          { at: elapsed + 0.52, xFrac: 0.76, yFrac: 0.22, palette: fwPalette },
+        );
+      }
+      wasCompleted = isCompletedNow;
+
+      for (let i = scheduledBursts.length - 1; i >= 0; i -= 1) {
+        const item = scheduledBursts[i];
+        if (elapsed >= item.at) {
+          burstParticlesRef.current.push(
+            ...createFireworkBurst(
+              width * item.xFrac,
+              height * item.yFrac,
+              item.palette,
+              28,
+              current.reducedMotion,
+            ),
+          );
+          scheduledBursts.splice(i, 1);
+        }
+      }
+
+      // Gentle ambient diya sparks rising from lit diyas on Diwali / Durga Puja stages
+      if (
+        !current.reducedMotion &&
+        current.showBoard &&
+        current.board &&
+        current.theme.particleStyle === 'embers' &&
+        layoutRef.current &&
+        current.board.trace.litReceivers.length > 0
+      ) {
+        diyaSparkTimer -= dt;
+        if (diyaSparkTimer <= 0) {
+          diyaSparkTimer = 0.42;
+          const litKeys = current.board.trace.litReceivers;
+          const pick = litKeys[Math.floor(Math.random() * litKeys.length)];
+          const [colStr, rowStr] = pick.split(',');
+          const col = Number(colStr);
+          const row = Number(rowStr);
+          if (Number.isFinite(col) && Number.isFinite(row)) {
+            const sx = layoutRef.current.originX + (col + 0.5) * layoutRef.current.tileSize;
+            const sy = layoutRef.current.originY + (row + 0.35) * layoutRef.current.tileSize;
+            burstParticlesRef.current.push(
+              ...createDiyaSparkBurst(sx, sy, 3, false),
+            );
+          }
+        }
+      }
 
       const targetIllumination =
         current.showBoard && current.board && current.board.trace.totalReceivers > 0
@@ -153,6 +226,13 @@ export function GameCanvas({
         current.reducedMotion,
       );
 
+      stepBurstParticles(
+        burstParticlesRef.current,
+        dt,
+        160,
+        current.reducedMotion,
+      );
+
       pointerActive = Math.max(0, pointerActive - dt * 0.25);
       const ambient = computeAmbientDrift(elapsed, current.reducedMotion);
       const targetParallax = blendParallax(
@@ -178,6 +258,7 @@ export function GameCanvas({
         backdropCache,
         currentIllumination,
         currentParallax,
+        burstParticlesRef.current,
       );
 
       rafId = window.requestAnimationFrame(tick);
@@ -201,6 +282,41 @@ export function GameCanvas({
     const localY = e.clientY - rect.top;
     const coord = hitTestBoardTile(layoutRef.current, localX, localY);
     if (coord) {
+      const board = stateRef.current.board;
+      const tappedTile = board?.tiles.find(
+        (t) => t.col === coord.col && t.row === coord.row,
+      );
+      const isInteractiveTile =
+        tappedTile &&
+        !tappedTile.locked &&
+        (tappedTile.kind === 'mirror' ||
+          tappedTile.kind === 'splitter' ||
+          tappedTile.kind === 'arrow');
+
+      if (isInteractiveTile && !stateRef.current.reducedMotion) {
+        const cx =
+          layoutRef.current.originX +
+          (coord.col + 0.5) * layoutRef.current.tileSize;
+        const cy =
+          layoutRef.current.originY +
+          (coord.row + 0.5) * layoutRef.current.tileSize;
+        const pStyle = stateRef.current.theme.particleStyle;
+        if (pStyle === 'snow') {
+          burstParticlesRef.current.push(
+            ...createSnowFlurryBurst(cx, cy, 14, false),
+          );
+        } else if (pStyle === 'petals') {
+          burstParticlesRef.current.push(
+            ...createPetalBurst(cx, cy, 10, false),
+            ...createDiyaSparkBurst(cx, cy, 6, false),
+          );
+        } else {
+          burstParticlesRef.current.push(
+            ...createDiyaSparkBurst(cx, cy, 14, false),
+          );
+        }
+      }
+
       stateRef.current.onTileTap(coord);
     }
   };

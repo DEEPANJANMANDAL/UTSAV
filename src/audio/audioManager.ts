@@ -5,8 +5,11 @@ import {
   DEFAULT_VOLUME_SETTINGS,
   getMusicUrlForWorld,
   getSfxUrl,
-  getWorldSynthScale,
+  getWorldMusicArrangement,
   type AudioSfxId,
+  type FestivalInstrument,
+  type FestivalPercussionStyle,
+  type PercussionHitKind,
   type VolumeSettings,
 } from './audioConfig';
 
@@ -18,7 +21,6 @@ class AudioManager {
 
   private settings: VolumeSettings = { ...DEFAULT_VOLUME_SETTINGS };
   private stateListenerAttached = false;
-  private autoResumeAttempted = false;
 
   // Cached decoded buffers (null = checked & absent/unavailable -> use synth fallback)
   private sfxBuffers = new Map<AudioSfxId, AudioBuffer | null>();
@@ -31,14 +33,18 @@ class AudioManager {
   private currentWorldId: WorldId | null = null;
   private activeMusicSource: AudioBufferSourceNode | null = null;
   private synthMusicTimer: number | null = null;
-  private synthDroneOsc: OscillatorNode | null = null;
+  private synthDroneOscs: OscillatorNode[] = [];
   private synthDroneGain: GainNode | null = null;
   private synthStepIndex = 0;
+  private musicSessionId = 0;
+  private noiseBuffer: AudioBuffer | null = null;
 
   setMuted(muted: boolean): void {
     this.settings.muted = muted;
     this.applyGainValues();
-    if (!muted && this.currentWorldId) {
+    if (muted) {
+      this.stopMusic();
+    } else if (this.currentWorldId) {
       this.ensureContext(true);
       this.startCurrentMusic();
     }
@@ -86,6 +92,10 @@ class AudioManager {
     return { ...this.settings };
   }
 
+  getCurrentWorldId(): WorldId | null {
+    return this.currentWorldId;
+  }
+
   isRunning(): boolean {
     return this.ctx?.state === 'running';
   }
@@ -124,6 +134,7 @@ class AudioManager {
   }
 
   stopMusic(): void {
+    this.musicSessionId += 1;
     if (this.activeMusicSource) {
       try {
         this.activeMusicSource.stop();
@@ -137,15 +148,15 @@ class AudioManager {
       window.clearInterval(this.synthMusicTimer);
       this.synthMusicTimer = null;
     }
-    if (this.synthDroneOsc) {
+    for (const osc of this.synthDroneOscs) {
       try {
-        this.synthDroneOsc.stop();
-        this.synthDroneOsc.disconnect();
+        osc.stop();
+        osc.disconnect();
       } catch {
         // Already stopped
       }
-      this.synthDroneOsc = null;
     }
+    this.synthDroneOscs = [];
     if (this.synthDroneGain) {
       try {
         this.synthDroneGain.disconnect();
@@ -156,11 +167,14 @@ class AudioManager {
     }
   }
 
-  private ensureContext(allowResume = false): AudioContext | null {
+  private ensureContext(allowCreate = false): AudioContext | null {
     if (typeof window === 'undefined') {
       return null;
     }
     if (!this.ctx) {
+      if (!allowCreate) {
+        return null;
+      }
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext?: typeof AudioContext })
@@ -197,13 +211,26 @@ class AudioManager {
       });
     }
 
-    if (this.ctx.state === 'suspended' && (allowResume || !this.autoResumeAttempted)) {
-      this.autoResumeAttempted = true;
+    if (this.ctx.state === 'suspended' && allowCreate) {
       this.ctx.resume().catch(() => {
         // Ignore autoplay restrictions before qualifying user gesture
       });
     }
     return this.ctx;
+  }
+
+  private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.noiseBuffer;
+    }
+    const len = Math.max(1, Math.floor(ctx.sampleRate * 0.3));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i += 1) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buf;
+    return buf;
   }
 
   private applyGainValues(): void {
@@ -264,6 +291,8 @@ class AudioManager {
     const ctx = this.ensureContext();
     if (!ctx || !this.musicGain) return;
 
+    const sessionId = this.musicSessionId;
+
     // Preload optional file even if AudioContext is still suspended
     const cached = this.musicBuffers.get(worldId);
     if (cached === undefined && !this.musicLoading.has(worldId)) {
@@ -272,6 +301,7 @@ class AudioManager {
         this.musicLoading.delete(worldId);
         if (
           buf &&
+          this.musicSessionId === sessionId &&
           this.currentWorldId === worldId &&
           !this.settings.muted &&
           this.ctx?.state === 'running'
@@ -294,8 +324,7 @@ class AudioManager {
       return;
     }
 
-    // Start synth immediately for zero wait; swaps to MP3 if one finishes loading
-    this.startSynthMusic(worldId);
+    this.startSynthMusic(worldId, sessionId);
   }
 
   private playMusicBuffer(buffer: AudioBuffer): void {
@@ -309,59 +338,334 @@ class AudioManager {
     this.activeMusicSource = source;
   }
 
-  private startSynthMusic(worldId: WorldId): void {
+  private triggerMelodyVoice(
+    ctx: AudioContext,
+    dest: AudioNode,
+    instrument: FestivalInstrument,
+    freqHz: number,
+    durationSeconds: number,
+  ): void {
+    const now = ctx.currentTime;
+    const dur = Math.max(0.2, durationSeconds);
+
+    if (instrument === 'sitar') {
+      // Plucked string with shimmering upper overtone & resonant lowpass sweep
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(Math.min(4800, freqHz * 7.5), now);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(400, freqHz * 2.1), now + dur * 0.85);
+      filter.Q.value = 3.2;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.072, now + 0.014);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + dur * 1.15);
+
+      const osc1 = ctx.createOscillator();
+      osc1.type = 'sawtooth';
+      // Subtle sitar meend bend into the pitch
+      osc1.frequency.setValueAtTime(freqHz * 0.96, now);
+      osc1.frequency.exponentialRampToValueAtTime(freqHz, now + 0.055);
+
+      const osc2 = ctx.createOscillator();
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(freqHz * 2.003, now);
+      const g2 = ctx.createGain();
+      g2.gain.value = 0.28;
+
+      osc1.connect(filter);
+      osc2.connect(g2);
+      g2.connect(filter);
+      filter.connect(gain);
+      gain.connect(dest);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + dur * 1.2);
+      osc2.stop(now + dur * 1.2);
+      return;
+    }
+
+    if (instrument === 'shehnai') {
+      // Warm festive reed timbre with expressive gentle vibrato
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(Math.min(2600, freqHz * 2.4), now);
+      filter.Q.value = 1.6;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.088, now + 0.055);
+      gain.gain.setTargetAtTime(0.055, now + 0.09, dur * 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + dur * 1.02);
+
+      const oscA = ctx.createOscillator();
+      const oscB = ctx.createOscillator();
+      oscA.type = 'sawtooth';
+      oscB.type = 'triangle';
+      oscA.frequency.setValueAtTime(freqHz * 0.996, now);
+      oscB.frequency.setValueAtTime(freqHz * 1.004, now);
+
+      const vibrato = ctx.createOscillator();
+      const vibratoGain = ctx.createGain();
+      vibrato.frequency.value = 5.4;
+      vibratoGain.gain.value = freqHz * 0.009;
+      vibrato.connect(vibratoGain);
+      vibratoGain.connect(oscA.frequency);
+      vibratoGain.connect(oscB.frequency);
+
+      oscA.connect(filter);
+      oscB.connect(filter);
+      filter.connect(gain);
+      gain.connect(dest);
+
+      vibrato.start(now);
+      oscA.start(now);
+      oscB.start(now);
+      vibrato.stop(now + dur * 1.08);
+      oscA.stop(now + dur * 1.08);
+      oscB.stop(now + dur * 1.08);
+      return;
+    }
+
+    // Celesta / Winter Music-Box Bell: crystalline fundamental + octave/third shimmer
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.075, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + dur * 1.35);
+
+    const bell = ctx.createOscillator();
+    bell.type = 'sine';
+    bell.frequency.setValueAtTime(freqHz, now);
+
+    const overtone = ctx.createOscillator();
+    overtone.type = 'sine';
+    overtone.frequency.setValueAtTime(freqHz * 2, now);
+    const overtoneGain = ctx.createGain();
+    overtoneGain.gain.setValueAtTime(0.24, now);
+    overtoneGain.gain.exponentialRampToValueAtTime(0.01, now + Math.min(0.22, dur));
+
+    const chimePing = ctx.createOscillator();
+    chimePing.type = 'triangle';
+    chimePing.frequency.setValueAtTime(freqHz * 4, now);
+    const pingGain = ctx.createGain();
+    pingGain.gain.setValueAtTime(0.08, now);
+    pingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+    bell.connect(gain);
+    overtone.connect(overtoneGain);
+    overtoneGain.connect(gain);
+    chimePing.connect(pingGain);
+    pingGain.connect(gain);
+    gain.connect(dest);
+
+    bell.start(now);
+    overtone.start(now);
+    chimePing.start(now);
+    bell.stop(now + dur * 1.4);
+    overtone.stop(now + dur * 1.4);
+    chimePing.stop(now + 0.11);
+  }
+
+  private triggerBassNote(
+    ctx: AudioContext,
+    dest: AudioNode,
+    freqHz: number,
+    durationSeconds: number,
+  ): void {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freqHz, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.055, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + Math.max(0.45, durationSeconds));
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start(now);
+    osc.stop(now + Math.max(0.5, durationSeconds + 0.06));
+  }
+
+  private triggerPercussion(
+    ctx: AudioContext,
+    dest: AudioNode,
+    style: FestivalPercussionStyle,
+    hit: PercussionHitKind,
+  ): void {
+    const now = ctx.currentTime;
+
+    if (style === 'tabla') {
+      if (hit === 'bass') {
+        // Warm resonant bayaa (ge) pitch sweep
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(145, now);
+        osc.frequency.exponentialRampToValueAtTime(76, now + 0.15);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.065, now + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      } else {
+        // Crisp dayan (na/tin) rim tap
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(392, now);
+        osc.frequency.exponentialRampToValueAtTime(295, now + 0.07);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.036, now + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.11);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(now);
+        osc.stop(now + 0.12);
+      }
+      return;
+    }
+
+    if (style === 'dhak') {
+      if (hit === 'bass') {
+        // Deep resonant Durga Puja dhak barrel beat
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(132, now);
+        osc.frequency.exponentialRampToValueAtTime(58, now + 0.18);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.085, now + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.24);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(now);
+        osc.stop(now + 0.26);
+      } else if (hit === 'accent') {
+        // Shimmering bronze kansi bell partial
+        const p1 = ctx.createOscillator();
+        const p2 = ctx.createOscillator();
+        const g = ctx.createGain();
+        p1.type = 'sine';
+        p2.type = 'sine';
+        p1.frequency.setValueAtTime(1240, now);
+        p2.frequency.setValueAtTime(1890, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.022, now + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + 0.16);
+        p1.connect(g);
+        p2.connect(g);
+        g.connect(dest);
+        p1.start(now);
+        p2.start(now);
+        p1.stop(now + 0.18);
+        p2.stop(now + 0.18);
+      } else {
+        // Crisp dhak stick slap (taak)
+        const src = ctx.createBufferSource();
+        src.buffer = this.getNoiseBuffer(ctx);
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1400;
+        filter.Q.value = 1.4;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.036, now);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.075);
+        src.connect(filter);
+        filter.connect(g);
+        g.connect(dest);
+        src.start(now);
+        src.stop(now + 0.09);
+      }
+      return;
+    }
+
+    // Sleigh bells: bright crisp silver jingle shimmer
+    const src = ctx.createBufferSource();
+    src.buffer = this.getNoiseBuffer(ctx);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.value = hit === 'accent' ? 6200 : 5100;
+    hp.Q.value = 2.6;
+    const g = ctx.createGain();
+    const peak = hit === 'bass' ? 0.034 : hit === 'accent' ? 0.024 : 0.028;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(peak, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0006, now + 0.13);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(dest);
+    src.start(now);
+    src.stop(now + 0.14);
+  }
+
+  private startSynthMusic(worldId: WorldId, sessionId: number): void {
     const ctx = this.ensureContext();
     if (!ctx || !this.musicGain || typeof window === 'undefined') return;
 
-    const palette = getWorldSynthScale(worldId);
+    const arrangement = getWorldMusicArrangement(worldId);
     this.synthStepIndex = 0;
 
-    // Gentle ambient harmonic drone
-    const drone = ctx.createOscillator();
+    // Warm harmonic festival drone (tanpura / pad)
     const droneGain = ctx.createGain();
-    drone.type = 'sine';
-    drone.frequency.setValueAtTime(palette.droneHz, ctx.currentTime);
     droneGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    droneGain.gain.linearRampToValueAtTime(0.055, ctx.currentTime + 1.2);
-    drone.connect(droneGain);
+    droneGain.gain.linearRampToValueAtTime(0.034, ctx.currentTime + 0.9);
     droneGain.connect(this.musicGain);
-    drone.start();
-    this.synthDroneOsc = drone;
     this.synthDroneGain = droneGain;
 
-    // Repeating world-flavored melodic arpeggio
-    const pattern = [0, 2, 3, 4, 2, 5, 3, 1];
-    const playStep = () => {
-      if (!this.ctx || !this.musicGain || this.settings.muted) return;
-      const now = this.ctx.currentTime;
-      const noteIdx = pattern[this.synthStepIndex % pattern.length];
-      const freq = palette.notesHz[noteIdx % palette.notesHz.length];
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = palette.waveform;
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.068, now + 0.06);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + palette.stepSeconds * 1.35);
-      osc.connect(gain);
-      gain.connect(this.musicGain);
-      osc.start(now);
-      osc.stop(now + palette.stepSeconds * 1.45);
+    this.synthDroneOscs = arrangement.droneHzList.map((hz, idx) => {
+      const osc = ctx.createOscillator();
+      osc.type = idx === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(hz, ctx.currentTime);
+      if (idx > 0) {
+        const subGain = ctx.createGain();
+        subGain.gain.value = 0.52;
+        osc.connect(subGain);
+        subGain.connect(droneGain);
+      } else {
+        osc.connect(droneGain);
+      }
+      osc.start();
+      return osc;
+    });
 
-      // Soft low rhythmic pulse on every 4th beat for Durga Puja
-      if (palette.accentPulse && this.synthStepIndex % 4 === 0) {
-        const beat = this.ctx.createOscillator();
-        const bGain = this.ctx.createGain();
-        beat.type = 'sine';
-        beat.frequency.setValueAtTime(118, now);
-        beat.frequency.exponentialRampToValueAtTime(58, now + 0.16);
-        bGain.gain.setValueAtTime(0.0001, now);
-        bGain.gain.linearRampToValueAtTime(0.06, now + 0.015);
-        bGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
-        beat.connect(bGain);
-        bGain.connect(this.musicGain);
-        beat.start(now);
-        beat.stop(now + 0.24);
+    const playStep = () => {
+      if (
+        this.musicSessionId !== sessionId ||
+        !this.ctx ||
+        !this.musicGain ||
+        this.settings.muted
+      ) {
+        return;
+      }
+
+      const step = arrangement.steps[this.synthStepIndex % arrangement.steps.length];
+      if (step.freqHz > 0) {
+        this.triggerMelodyVoice(
+          this.ctx,
+          this.musicGain,
+          arrangement.instrument,
+          step.freqHz,
+          arrangement.stepSeconds * Math.max(1, step.durationSteps),
+        );
+      }
+      if (step.bassHz) {
+        this.triggerBassNote(
+          this.ctx,
+          this.musicGain,
+          step.bassHz,
+          arrangement.stepSeconds * 3.2,
+        );
+      }
+      if (step.perc) {
+        this.triggerPercussion(
+          this.ctx,
+          this.musicGain,
+          arrangement.percussion,
+          step.perc,
+        );
       }
 
       this.synthStepIndex += 1;
@@ -370,7 +674,7 @@ class AudioManager {
     playStep();
     this.synthMusicTimer = window.setInterval(
       playStep,
-      Math.max(450, Math.round(palette.stepSeconds * 1000)),
+      Math.max(180, Math.round(arrangement.stepSeconds * 1000)),
     );
   }
 
@@ -504,27 +808,49 @@ class AudioManager {
     osc.stop(now + 0.15);
   }
 
-  playWorldChime(): void {
+  playWorldChime(worldId?: WorldId): void {
+    const targetWorld = worldId ?? this.currentWorldId ?? 'diwali';
     if (this.playBufferIfReady('beam', 0.75)) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.sfxGain) return;
 
+    const arrangement = getWorldMusicArrangement(targetWorld);
     const now = ctx.currentTime;
-    const notes = [440, 554.37, 659.25];
-    notes.forEach((freq, idx) => {
+    arrangement.chimeNotesHz.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
-      const start = now + idx * 0.045;
+      osc.type =
+        targetWorld === 'durga-puja'
+          ? 'sawtooth'
+          : targetWorld === 'diwali'
+            ? 'triangle'
+            : 'sine';
+      const start = now + idx * (targetWorld === 'christmas' ? 0.055 : 0.045);
       osc.frequency.setValueAtTime(freq, start);
+
+      if (targetWorld === 'durga-puja') {
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 1800;
+        osc.connect(filter);
+        filter.connect(gain);
+      } else {
+        osc.connect(gain);
+      }
+
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(0.09, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.36);
-      osc.connect(gain);
+      gain.gain.linearRampToValueAtTime(0.085, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.42);
       gain.connect(this.sfxGain!);
       osc.start(start);
-      osc.stop(start + 0.38);
+      osc.stop(start + 0.45);
     });
+
+    if (targetWorld === 'durga-puja') {
+      this.triggerPercussion(ctx, this.sfxGain, 'dhak', 'bass');
+    } else if (targetWorld === 'christmas') {
+      this.triggerPercussion(ctx, this.sfxGain, 'sleighbell', 'accent');
+    }
   }
 
   playLevelLit(): void {

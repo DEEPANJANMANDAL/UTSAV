@@ -34,6 +34,7 @@ import { calculateStarRating, findHintTile } from './engine/scoring';
 import {
   clearProgress,
   loadProgress,
+  recordDailyCompletion,
   recordLevelCompletion,
   saveProgress,
 } from './engine/storage';
@@ -105,6 +106,16 @@ function getInitialTutorial(): boolean {
   }
 }
 
+function getInitialDaily(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('daily') === '1' || params.get('level') === 'daily';
+  } catch {
+    return false;
+  }
+}
+
 function getInitialScreenParam(): string | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -116,12 +127,15 @@ function getInitialScreenParam(): string | null {
 
 export default function App() {
   const initialProgress = useMemo(() => loadProgress(), []);
+  const dailyPuzzle = useMemo(() => getDailyPuzzle(LEVELS), []);
   const autostart = useMemo(() => getInitialAutostart(), []);
   const requestedTutorial = useMemo(() => getInitialTutorial(), []);
+  const requestedDaily = useMemo(() => getInitialDaily(), []);
   const requestedLevel = useMemo(() => {
+    if (requestedDaily) return dailyPuzzle.level;
     const id = getInitialLevelId();
     return id ? getLevelById(id) : undefined;
-  }, []);
+  }, [requestedDaily, dailyPuzzle.level]);
 
   const initialWorldId = requestedTutorial
     ? 'diwali'
@@ -132,6 +146,25 @@ export default function App() {
 
   const requestedScreen = useMemo(() => getInitialScreenParam(), []);
   const [progress, setProgress] = useState<SavedProgress>(initialProgress);
+  const [osReducedMotion, setOsReducedMotion] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+  const effectiveReducedMotion = progress.reducedMotion || osReducedMotion;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => setOsReducedMotion(e.matches);
+    setOsReducedMotion(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   const [worldId, setWorldId] = useState<WorldId>(initialWorldId);
   const [screen, setScreen] = useState<ScreenId>(() => {
     if (autostart || requestedLevel || requestedTutorial) return 'play';
@@ -258,10 +291,18 @@ export default function App() {
     return null;
   }, [hintCoord, stageDemoActive, stageTutorial, stageDemoPhase]);
 
+  const visualStageNumber = useMemo(() => {
+    if (activeLevel.isDaily && activeLevel.dailyDateKey) {
+      const dayPart = Number(activeLevel.dailyDateKey.slice(-2)) || 1;
+      return (dayPart % 18) + 1;
+    }
+    return activeLevel.number;
+  }, [activeLevel.isDaily, activeLevel.dailyDateKey, activeLevel.number]);
+
   const boardState: CanvasBoardState | null = useMemo(() => {
     if (screen !== 'play') return null;
     return {
-      stageNumber: activeLevel.number,
+      stageNumber: visualStageNumber,
       cols: activeLevel.cols,
       rows: activeLevel.rows,
       tiles: effectiveBoardTiles,
@@ -278,7 +319,7 @@ export default function App() {
     };
   }, [
     screen,
-    activeLevel.number,
+    visualStageNumber,
     activeLevel.cols,
     activeLevel.rows,
     activeLevel.isSandhiFinale,
@@ -403,7 +444,7 @@ export default function App() {
     if (!activeLevel.isSandhiFinale || !levelComplete) {
       return;
     }
-    if (progress.reducedMotion) {
+    if (effectiveReducedMotion) {
       setSandhiProgress(1);
       return;
     }
@@ -419,14 +460,14 @@ export default function App() {
     };
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
-  }, [activeLevel.isSandhiFinale, levelComplete, progress.reducedMotion]);
+  }, [activeLevel.isSandhiFinale, levelComplete, effectiveReducedMotion]);
 
   // Christmas Tree Star radiance animation on finale completion
   useEffect(() => {
     if (!activeLevel.isTreeStarFinale || !levelComplete) {
       return;
     }
-    if (progress.reducedMotion) {
+    if (effectiveReducedMotion) {
       setTreeStarProgress(1);
       return;
     }
@@ -442,7 +483,7 @@ export default function App() {
     };
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
-  }, [activeLevel.isTreeStarFinale, levelComplete, progress.reducedMotion]);
+  }, [activeLevel.isTreeStarFinale, levelComplete, effectiveReducedMotion]);
 
   const loadLevel = useCallback(
     (level: LevelDefinition) => {
@@ -535,11 +576,12 @@ export default function App() {
   }, [worldId, loadLevel]);
 
   const handleStart = useCallback(() => {
+    audioManager.unlock();
     if (!progress.tutorialSeen && progress.completedLevelIds.length === 0) {
       handleStartTutorial();
       return;
     }
-    audioManager.playWorldChime();
+    audioManager.playWorldChime(worldId);
     const levels = getLevelsForWorld(worldId);
     const firstLevel = levels[0];
     if (firstLevel) {
@@ -572,7 +614,9 @@ export default function App() {
   }, []);
 
   const handleSelectWorld = useCallback((nextWorldId: WorldId) => {
-    audioManager.playWorldChime();
+    audioManager.unlock();
+    audioManager.setWorldMusic(nextWorldId);
+    audioManager.playWorldChime(nextWorldId);
     setWorldId(nextWorldId);
     setProgress((prev) => ({ ...prev, lastWorldId: nextWorldId }));
     const nextLevels = getLevelsForWorld(nextWorldId);
@@ -585,6 +629,7 @@ export default function App() {
 
   const handleSelectLevel = useCallback(
     (level: LevelDefinition) => {
+      audioManager.unlock();
       audioManager.playTap();
       loadLevel(level);
     },
@@ -923,14 +968,23 @@ export default function App() {
       const defaultPostcardStyle = getDefaultArtStyleForWorld(activeLevel.worldId);
 
       setProgress((prev) => {
-        const updated = recordLevelCompletion(
-          prev,
-          activeLevel.id,
-          stars,
-          finalMoves,
-          nextLevel?.id,
-          elapsedSeconds,
-        );
+        const updated =
+          activeLevel.isDaily && activeLevel.dailyDateKey
+            ? recordDailyCompletion(
+                prev,
+                activeLevel.dailyDateKey,
+                stars,
+                finalMoves,
+                elapsedSeconds,
+              )
+            : recordLevelCompletion(
+                prev,
+                activeLevel.id,
+                stars,
+                finalMoves,
+                nextLevel?.id,
+                elapsedSeconds,
+              );
         return upsertSavedPostcard(updated, {
           levelId: activeLevel.id,
           worldId: activeLevel.worldId,
@@ -1055,8 +1109,12 @@ export default function App() {
       setScreen('title');
       return;
     }
+    if (screen === 'play' && activeLevel.isDaily) {
+      setScreen('title');
+      return;
+    }
     setScreen((current) => getBackScreen(current));
-  }, [tutorialStep]);
+  }, [tutorialStep, screen, activeLevel.isDaily]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -1112,36 +1170,44 @@ export default function App() {
     handleBack,
   ]);
 
-  const dailyPuzzle = useMemo(() => getDailyPuzzle(LEVELS), []);
-
   const handleStartDaily = useCallback(() => {
-    audioManager.playWorldChime();
+    audioManager.unlock();
+    audioManager.setWorldMusic(dailyPuzzle.level.worldId);
+    audioManager.playWorldChime(dailyPuzzle.level.worldId);
     loadLevel(dailyPuzzle.level);
   }, [dailyPuzzle.level, loadLevel]);
 
   const hasNextLevel = useMemo(() => {
+    if (activeLevel.isDaily) return false;
     const idx = worldLevels.findIndex((l) => l.id === activeLevel.id);
     return idx >= 0 && idx < worldLevels.length - 1;
-  }, [worldLevels, activeLevel.id]);
+  }, [activeLevel.isDaily, worldLevels, activeLevel.id]);
 
   return (
     <div
       className="relative h-full w-full overflow-hidden select-none"
+      data-reduced-motion={effectiveReducedMotion ? 'true' : 'false'}
       style={cssVars as React.CSSProperties}
     >
       {screen === 'landing' ? (
-        <LandingScreen
-          reducedMotion={progress.reducedMotion}
-          onPlay={() => {
-            audioManager.unlock();
-            audioManager.playWorldChime();
-            setScreen('title');
-          }}
-          onPlayWorld={(nextWorldId) => {
-            audioManager.unlock();
-            handleSelectWorld(nextWorldId);
-          }}
-        />
+        <div
+          key="landing"
+          className={`relative z-20 h-full w-full ${effectiveReducedMotion ? '' : 'utsav-screen-enter'}`}
+        >
+          <LandingScreen
+            reducedMotion={effectiveReducedMotion}
+            onPlay={() => {
+              audioManager.unlock();
+              audioManager.setWorldMusic(worldId);
+              audioManager.playWorldChime(worldId);
+              setScreen('title');
+            }}
+            onPlayWorld={(nextWorldId) => {
+              audioManager.unlock();
+              handleSelectWorld(nextWorldId);
+            }}
+          />
+        </div>
       ) : null}
 
       {/* Persistent isolated HTML5 2D Canvas */}
@@ -1150,158 +1216,177 @@ export default function App() {
           theme={theme}
           showBoard={screen === 'play'}
           board={boardState}
-          reducedMotion={progress.reducedMotion}
+          reducedMotion={effectiveReducedMotion}
           interactive={screen === 'play' && !paused && !levelComplete}
           onTileTap={handleTileTap}
         />
       ) : null}
 
-      {screen === 'title' ? (
-        <TitleScreen
-          theme={theme}
-          activeWorldId={worldId}
-          progress={progress}
-          dailyPuzzle={dailyPuzzle}
-          muted={progress.muted}
-          reducedMotion={progress.reducedMotion}
-          onSelectWorld={handleSelectWorld}
-          onPreviewWorld={(nextWorld) => setWorldId(nextWorld)}
-          onStartDaily={handleStartDaily}
-          onOpenStats={handleOpenStats}
-          onOpenSettings={handleOpenSettings}
-          onOpenTutorial={handleStartTutorial}
-          onOpenLanding={() => {
-            audioManager.playTap();
-            setScreen('landing');
-          }}
-          onToggleMute={handleToggleMute}
-          onUnlockSkin={handleUnlockSkin}
-          onEquipSkin={handleEquipSkin}
-          onCraftTool={handleCraftTool}
-        />
-      ) : null}
+      {screen !== 'landing' ? (
+        <div
+          key={screen}
+          className={`${effectiveReducedMotion ? '' : 'utsav-screen-enter '} ${
+            screen === 'play' ? 'pointer-events-none' : 'pointer-events-auto'
+          } relative z-10 h-full w-full`}
+        >
+          {screen === 'title' ? (
+            <TitleScreen
+              theme={theme}
+              activeWorldId={worldId}
+              progress={progress}
+              dailyPuzzle={dailyPuzzle}
+              muted={progress.muted}
+              reducedMotion={effectiveReducedMotion}
+              onSelectWorld={handleSelectWorld}
+              onPreviewWorld={(nextWorld) => {
+                audioManager.unlock();
+                audioManager.setWorldMusic(nextWorld);
+                audioManager.playWorldChime(nextWorld);
+                setWorldId(nextWorld);
+              }}
+              onStartDaily={handleStartDaily}
+              onOpenStats={handleOpenStats}
+              onOpenSettings={handleOpenSettings}
+              onOpenTutorial={handleStartTutorial}
+              onOpenLanding={() => {
+                audioManager.playTap();
+                setScreen('landing');
+              }}
+              onToggleMute={handleToggleMute}
+              onUnlockSkin={handleUnlockSkin}
+              onEquipSkin={handleEquipSkin}
+              onCraftTool={handleCraftTool}
+            />
+          ) : null}
 
-      {screen === 'worlds' ? (
-        <WorldSelectScreen
-          activeWorldId={worldId}
-          theme={theme}
-          completedLevelIds={progress.completedLevelIds}
-          bestStarsByLevel={progress.bestStarsByLevel}
-          muted={progress.muted}
-          onSelectWorld={handleSelectWorld}
-          onBack={handleBack}
-          onToggleMute={handleToggleMute}
-        />
-      ) : null}
+          {screen === 'worlds' ? (
+            <WorldSelectScreen
+              activeWorldId={worldId}
+              theme={theme}
+              completedLevelIds={progress.completedLevelIds}
+              bestStarsByLevel={progress.bestStarsByLevel}
+              muted={progress.muted}
+              onSelectWorld={handleSelectWorld}
+              onBack={handleBack}
+              onToggleMute={handleToggleMute}
+            />
+          ) : null}
 
-      {screen === 'levels' ? (
-        <LevelSelectScreen
-          worldId={worldId}
-          levels={worldLevels}
-          theme={theme}
-          completedLevelIds={progress.completedLevelIds}
-          unlockedLevelIds={progress.unlockedLevelIds}
-          bestStarsByLevel={progress.bestStarsByLevel}
-          muted={progress.muted}
-          onSelectLevel={handleSelectLevel}
-          onBack={handleBack}
-          onToggleMute={handleToggleMute}
-        />
-      ) : null}
+          {screen === 'levels' ? (
+            <LevelSelectScreen
+              worldId={worldId}
+              levels={worldLevels}
+              theme={theme}
+              completedLevelIds={progress.completedLevelIds}
+              unlockedLevelIds={progress.unlockedLevelIds}
+              bestStarsByLevel={progress.bestStarsByLevel}
+              muted={progress.muted}
+              onSelectLevel={handleSelectLevel}
+              onBack={handleBack}
+              onToggleMute={handleToggleMute}
+            />
+          ) : null}
 
-      {screen === 'play' ? (
-        <PlayScreen
-          level={activeLevel}
-          theme={theme}
-          progress={progress}
-          muted={progress.muted}
-          paused={paused}
-          completed={levelComplete}
-          beamSegments={trace.segments}
-          moves={moves}
-          elapsedSeconds={elapsedSeconds}
-          litTargets={trace.litReceivers.length}
-          totalTargets={trace.totalReceivers}
-          hasGates={hasGates}
-          gateOpen={effectiveGateOpen}
-          beatPhase={hasGates ? beatState.phase : 0}
-          sandhiLitCount={Math.round(sandhiProgress * 108)}
-          canUndo={history.length > 0}
-          freeUndoRemaining={freeUndoRemaining}
-          toolInventory={toolInventory}
-          freezeSecondsRemaining={freezeSecondsRemaining}
-          hintActive={hintCoord !== null}
-          hintAvailable={hintAvailable}
-          earnedStars={earnedStars}
-          bestMoves={progress.bestMovesByLevel[activeLevel.id]}
-          hasNextLevel={hasNextLevel}
-          tutorialStep={tutorialStep}
-          stageDemoActive={stageDemoActive}
-          stageDemoAvailable={stageTutorial !== null}
-          stageDemoPlaying={stageDemoPhase === 'lit'}
-          reducedMotion={progress.reducedMotion}
-          onBack={handleBack}
-          onToggleMute={handleToggleMute}
-          onUndo={handleUndo}
-          onHint={handleHint}
-          onUseSparkHint={handleUseSparkHint}
-          onUseTimeFreeze={handleUseTimeFreeze}
-          onUseExtraUndo={handleUseExtraUndo}
-          onUnlockSkin={handleUnlockSkin}
-          onEquipSkin={handleEquipSkin}
-          onCraftTool={handleCraftTool}
-          onRestart={handleRestartLevel}
-          onTogglePause={() => setPaused((p) => !p)}
-          onNextLevel={handleNextLevel}
-          onOpenWorlds={handleOpenWorlds}
-          onSkipTutorial={handleExitTutorialToPlay}
-          onReplayTutorial={handleReplayTutorial}
-          onFinishTutorial={handleExitTutorialToPlay}
-          onWatchStageDemo={handleWatchStageDemo}
-          onDismissStageDemo={handleDismissStageDemo}
-          onOpenStageDemo={handleOpenStageDemo}
-          onSavePostcard={handleSavePostcard}
-          onGoTitle={() => {
-            audioManager.playTap();
-            setPaused(false);
-            setHintCoord(null);
-            setTutorialStep(null);
-            setScreen('title');
-          }}
-        />
-      ) : null}
+          {screen === 'play' ? (
+            <PlayScreen
+              level={activeLevel}
+              theme={theme}
+              progress={progress}
+              muted={progress.muted}
+              paused={paused}
+              completed={levelComplete}
+              beamSegments={trace.segments}
+              moves={moves}
+              elapsedSeconds={elapsedSeconds}
+              litTargets={trace.litReceivers.length}
+              totalTargets={trace.totalReceivers}
+              hasGates={hasGates}
+              gateOpen={effectiveGateOpen}
+              beatPhase={hasGates ? beatState.phase : 0}
+              sandhiLitCount={Math.round(sandhiProgress * 108)}
+              canUndo={history.length > 0}
+              freeUndoRemaining={freeUndoRemaining}
+              toolInventory={toolInventory}
+              freezeSecondsRemaining={freezeSecondsRemaining}
+              hintActive={hintCoord !== null}
+              hintAvailable={hintAvailable}
+              earnedStars={earnedStars}
+              bestMoves={
+                activeLevel.isDaily && activeLevel.dailyDateKey
+                  ? progress.dailyBestByDate?.[activeLevel.dailyDateKey]?.moves
+                  : progress.bestMovesByLevel[activeLevel.id]
+              }
+              hasNextLevel={hasNextLevel}
+              tutorialStep={tutorialStep}
+              stageDemoActive={stageDemoActive}
+              stageDemoAvailable={stageTutorial !== null}
+              stageDemoPlaying={stageDemoPhase === 'lit'}
+              reducedMotion={effectiveReducedMotion}
+              onBack={handleBack}
+              onToggleMute={handleToggleMute}
+              onUndo={handleUndo}
+              onHint={handleHint}
+              onUseSparkHint={handleUseSparkHint}
+              onUseTimeFreeze={handleUseTimeFreeze}
+              onUseExtraUndo={handleUseExtraUndo}
+              onUnlockSkin={handleUnlockSkin}
+              onEquipSkin={handleEquipSkin}
+              onCraftTool={handleCraftTool}
+              onRestart={handleRestartLevel}
+              onTogglePause={() => setPaused((p) => !p)}
+              onNextLevel={handleNextLevel}
+              onOpenWorlds={handleOpenWorlds}
+              onSkipTutorial={handleExitTutorialToPlay}
+              onReplayTutorial={handleReplayTutorial}
+              onFinishTutorial={handleExitTutorialToPlay}
+              onWatchStageDemo={handleWatchStageDemo}
+              onDismissStageDemo={handleDismissStageDemo}
+              onOpenStageDemo={handleOpenStageDemo}
+              onSavePostcard={handleSavePostcard}
+              onGoTitle={() => {
+                audioManager.playTap();
+                setPaused(false);
+                setHintCoord(null);
+                setTutorialStep(null);
+                setScreen('title');
+              }}
+            />
+          ) : null}
 
-      {screen === 'stats' ? (
-        <StatsScreen
-          theme={theme}
-          progress={progress}
-          muted={progress.muted}
-          reducedMotion={progress.reducedMotion}
-          onToggleMute={handleToggleMute}
-          onBack={handleBack}
-          onPlayWorld={handleSelectWorld}
-        />
-      ) : null}
+          {screen === 'stats' ? (
+            <StatsScreen
+              theme={theme}
+              progress={progress}
+              muted={progress.muted}
+              reducedMotion={effectiveReducedMotion}
+              onToggleMute={handleToggleMute}
+              onBack={handleBack}
+              onPlayWorld={handleSelectWorld}
+              onStartDaily={handleStartDaily}
+            />
+          ) : null}
 
-      {screen === 'settings' ? (
-        <SettingsScreen
-          theme={theme}
-          muted={progress.muted}
-          masterVolume={masterVolume}
-          musicVolume={musicVolume}
-          sfxVolume={sfxVolume}
-          reducedMotion={progress.reducedMotion}
-          completedCount={progress.completedLevelIds.length}
-          onToggleMute={handleToggleMute}
-          onChangeMasterVolume={handleSetMasterVolume}
-          onChangeMusicVolume={handleSetMusicVolume}
-          onChangeSfxVolume={handleSetSfxVolume}
-          onTestSfx={handleTestSfx}
-          onToggleReducedMotion={handleToggleReducedMotion}
-          onReplayTutorial={handleStartTutorial}
-          onResetProgress={handleResetProgress}
-          onBack={handleBack}
-        />
+          {screen === 'settings' ? (
+            <SettingsScreen
+              theme={theme}
+              muted={progress.muted}
+              masterVolume={masterVolume}
+              musicVolume={musicVolume}
+              sfxVolume={sfxVolume}
+              reducedMotion={progress.reducedMotion}
+              completedCount={progress.completedLevelIds.length}
+              onToggleMute={handleToggleMute}
+              onChangeMasterVolume={handleSetMasterVolume}
+              onChangeMusicVolume={handleSetMusicVolume}
+              onChangeSfxVolume={handleSetSfxVolume}
+              onTestSfx={handleTestSfx}
+              onToggleReducedMotion={handleToggleReducedMotion}
+              onReplayTutorial={handleStartTutorial}
+              onResetProgress={handleResetProgress}
+              onBack={handleBack}
+            />
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

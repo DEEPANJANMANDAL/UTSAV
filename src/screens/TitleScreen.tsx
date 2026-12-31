@@ -5,6 +5,7 @@ import {
   Calendar,
   ChevronRight,
   Compass,
+  Flame,
   Layers,
   Settings,
   Star,
@@ -22,6 +23,7 @@ import {
   type CharacterId,
   type CharacterMood,
 } from '../engine/characters';
+import { getDailyStreakInfo } from '../engine/dailyPuzzle';
 import {
   computePlayerStats,
   getVaultBadges,
@@ -99,7 +101,8 @@ export function TitleScreen({
   );
   const stats = computePlayerStats(progress, LEVELS);
   const badges = getVaultBadges(progress, LEVELS);
-  const dailySolved = progress.completedLevelIds.includes(dailyPuzzle.level.id);
+  const dailyStreak = getDailyStreakInfo(progress, dailyPuzzle.dateKey);
+  const dailySolved = dailyStreak.solvedToday;
 
   const moods: readonly { id: CharacterMood; label: string }[] = [
     { id: 'idle', label: 'Idle' },
@@ -108,7 +111,7 @@ export function TitleScreen({
   ];
 
   return (
-    <main className="relative z-10 flex h-full w-full flex-col justify-between overflow-hidden safe-pt safe-pb safe-px">
+    <main className="relative z-10 flex h-full w-full flex-col justify-between overflow-y-auto safe-pt safe-pb safe-px">
       {/* Compact top lobby header: brand title, total stars & mute toggle */}
       <header className="mx-auto flex w-full max-w-md items-center justify-between gap-2 pt-0.5">
         <div className="min-w-0">
@@ -242,7 +245,7 @@ export function TitleScreen({
             mood={characterMood}
             variant="portrait"
             reducedMotion={reducedMotion}
-            className="aspect-[3/4] h-[320px] w-[240px] [@media(max-height:700px)]:h-[252px] [@media(max-height:700px)]:w-[189px] [@media(max-height:650px)]:h-[212px] [@media(max-height:650px)]:w-[159px] sm:h-[360px] sm:w-[270px]"
+            className="aspect-[3/4] h-[clamp(184px,30dvh,330px)] w-auto"
           />
         </button>
 
@@ -391,15 +394,16 @@ export function TitleScreen({
           })}
         </div>
 
-        {/* Daily Puzzle prominent action button */}
+        {/* Daily Puzzle prominent action button with streak counter */}
         <button
           type="button"
           data-start="true"
+          data-testid="daily-puzzle-button"
           onClick={(e) => {
             e.currentTarget.blur();
             onStartDaily();
           }}
-          className="flex h-12 w-full items-center justify-between gap-3 rounded-2xl border px-3.5 text-left transition-transform active:scale-[0.985]"
+          className="flex h-12 w-full items-center justify-between gap-2.5 rounded-2xl border px-3.5 text-left transition-transform active:scale-[0.985]"
           style={{
             backgroundColor: theme.accent,
             borderColor: theme.accent,
@@ -417,23 +421,32 @@ export function TitleScreen({
               <p className="text-sm font-bold leading-tight tracking-wide">
                 Daily Puzzle
               </p>
-              <p className="truncate text-[11px] font-medium opacity-85">
+              <p className="truncate text-[11px] font-medium opacity-90">
                 {dailyPuzzle.displayDate} · {dailyPuzzle.level.title}
-                {dailySolved ? ' · Solved' : ''}
               </p>
             </div>
           </div>
 
-          <span
-            className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold uppercase tracking-wider"
-            style={{
-              backgroundColor: 'rgba(0,0,0,0.14)',
-              color: theme.accentContrast,
-            }}
-          >
-            Play
-            <ChevronRight className="h-3.5 w-3.5" />
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <span
+              data-testid="lobby-daily-streak"
+              aria-label={`Daily streak ${dailyStreak.currentStreak} days`}
+              className="inline-flex items-center gap-1 text-[11px] font-bold tabular-nums whitespace-nowrap"
+            >
+              <Flame className="h-3.5 w-3.5 fill-current" />
+              <span>{dailyStreak.currentStreak}d</span>
+            </span>
+            <span
+              className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold uppercase tracking-wider"
+              style={{
+                backgroundColor: 'rgba(0,0,0,0.14)',
+                color: theme.accentContrast,
+              }}
+            >
+              {dailySolved ? 'Solved' : 'Play'}
+              <ChevronRight className="h-3.5 w-3.5" />
+            </span>
+          </div>
         </button>
 
         {/* 5-column quick-action row: Vault, Stats, Gear, Tutorial, Settings */}

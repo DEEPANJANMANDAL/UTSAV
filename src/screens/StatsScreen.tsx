@@ -1,10 +1,16 @@
 import { useMemo, useState } from 'react';
+import { Flame } from 'lucide-react';
 import {
   MovesComparisonChart,
   SolveTimesChart,
   StarsPerWorldChart,
 } from '../components/StatsCharts';
 import { TopBar } from '../components/TopBar';
+import {
+  formatDateKey,
+  formatDisplayDate,
+  getDailyStreakInfo,
+} from '../engine/dailyPuzzle';
 import { formatTimer } from '../engine/scoring';
 import {
   computeDetailedStats,
@@ -23,6 +29,7 @@ interface StatsScreenProps {
   onToggleMute: () => void;
   onBack: () => void;
   onPlayWorld?: (worldId: WorldId) => void;
+  onStartDaily?: () => void;
 }
 
 const WORLD_FILTERS: readonly { id: StatsWorldFilter; label: string }[] = [
@@ -40,9 +47,17 @@ export function StatsScreen({
   onToggleMute,
   onBack,
   onPlayWorld,
+  onStartDaily,
 }: StatsScreenProps) {
   const [worldFilter, setWorldFilter] = useState<StatsWorldFilter>('all');
   const [selectedWorldBar, setSelectedWorldBar] = useState<WorldId>('diwali');
+
+  const todayKey = useMemo(() => formatDateKey(), []);
+  const todayLabel = useMemo(() => formatDisplayDate(todayKey), [todayKey]);
+  const dailyStreak = useMemo(
+    () => getDailyStreakInfo(progress, todayKey),
+    [progress, todayKey],
+  );
 
   const detailed = useMemo(
     () => computeDetailedStats(progress, LEVELS),
@@ -164,6 +179,69 @@ export function StatsScreen({
               {detailed.totalMoves}
             </p>
           </div>
+        </section>
+
+        {/* Daily Challenge Streak Card */}
+        <section
+          aria-label="Daily puzzle streak"
+          data-testid="stats-daily-streak-card"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 sm:px-4"
+          style={{
+            backgroundColor: theme.surfaceElevated,
+            borderColor: dailyStreak.solvedToday ? theme.accent : theme.surfaceBorder,
+          }}
+        >
+          <div className="flex items-center gap-3">
+            <span
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
+              style={{
+                backgroundColor: theme.surface,
+                borderColor: dailyStreak.currentStreak > 0 ? theme.accent : theme.surfaceBorder,
+                color: theme.accent,
+              }}
+            >
+              <Flame className="h-5 w-5 fill-current" />
+            </span>
+            <div>
+              <p className="text-xs font-medium" style={{ color: theme.textMuted }}>
+                Daily Challenge · {todayLabel}
+              </p>
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 tabular-nums">
+                <p
+                  data-testid="stats-current-streak"
+                  className="font-display text-lg font-semibold"
+                  style={{ color: theme.textPrimary }}
+                >
+                  {dailyStreak.currentStreak}{' '}
+                  <span className="font-sans text-xs font-medium" style={{ color: theme.textSecondary }}>
+                    {dailyStreak.currentStreak === 1 ? 'day streak' : 'days streak'}
+                  </span>
+                </p>
+                <span
+                  data-testid="stats-best-streak"
+                  className="text-xs"
+                  style={{ color: theme.textMuted }}
+                >
+                  Best {dailyStreak.bestStreak}d · {dailyStreak.totalDailySolved} solved
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {onStartDaily ? (
+            <button
+              type="button"
+              onClick={onStartDaily}
+              className="h-10 rounded-xl border px-3.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-transform active:scale-95"
+              style={{
+                backgroundColor: dailyStreak.solvedToday ? theme.surface : theme.accent,
+                borderColor: theme.accent,
+                color: dailyStreak.solvedToday ? theme.accent : theme.accentContrast,
+              }}
+            >
+              {dailyStreak.solvedToday ? 'Solved Today' : 'Play Today'}
+            </button>
+          ) : null}
         </section>
 
         {/* World Filter Segmented Tabs */}

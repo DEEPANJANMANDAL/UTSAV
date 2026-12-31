@@ -3,6 +3,7 @@ import { FestivalCharacter } from '../components/FestivalCharacters';
 import { LandingIntroCanvas } from '../components/LandingIntroCanvas';
 import { LandingNightCanvas } from '../components/LandingNightCanvas';
 import type { CharacterId } from '../engine/characters';
+import { computeCardTilt, type CardTilt } from '../engine/visualEffects';
 import type { WorldId } from '../styles/theme';
 
 interface LandingScreenProps {
@@ -21,8 +22,9 @@ interface WorldSectionConfig {
   line2: string;
   meta: string;
   ctaLabel: string;
-  panelBg: string;
+  panelGradient: string;
   sectionGlow: string;
+  frameAccent: string;
   reversed?: boolean;
 }
 
@@ -35,8 +37,10 @@ const WORLD_SECTIONS: readonly WorldSectionConfig[] = [
     line2: 'Each flame brightens the town as night warms around you.',
     meta: '18 stages, guided by Meera',
     ctaLabel: 'Play Diwali',
-    panelBg: 'rgba(110, 36, 56, 0.42)',
-    sectionGlow: 'rgba(110, 36, 56, 0.34)',
+    panelGradient:
+      'linear-gradient(155deg, rgba(126, 26, 56, 0.72) 0%, rgba(58, 16, 40, 0.78) 100%)',
+    sectionGlow: 'rgba(136, 30, 62, 0.38)',
+    frameAccent: 'rgba(243, 196, 104, 0.45)',
   },
   {
     worldId: 'durga-puja',
@@ -46,8 +50,10 @@ const WORLD_SECTIONS: readonly WorldSectionConfig[] = [
     line2: 'Conclude the chapter by lighting all 108 Sandhi Puja lamps.',
     meta: '18 stages, guided by Arjun',
     ctaLabel: 'Play Durga Puja',
-    panelBg: 'rgba(104, 42, 30, 0.44)',
-    sectionGlow: 'rgba(104, 42, 30, 0.32)',
+    panelGradient:
+      'linear-gradient(155deg, rgba(124, 42, 26, 0.74) 0%, rgba(58, 20, 18, 0.8) 100%)',
+    sectionGlow: 'rgba(132, 46, 28, 0.36)',
+    frameAccent: 'rgba(245, 190, 92, 0.45)',
     reversed: true,
   },
   {
@@ -58,8 +64,10 @@ const WORLD_SECTIONS: readonly WorldSectionConfig[] = [
     line2: 'Match every glowing bauble and crown the village tree star.',
     meta: '18 stages, guided by Clara',
     ctaLabel: 'Play Christmas',
-    panelBg: 'rgba(31, 77, 69, 0.46)',
-    sectionGlow: 'rgba(31, 77, 69, 0.34)',
+    panelGradient:
+      'linear-gradient(155deg, rgba(20, 78, 66, 0.74) 0%, rgba(12, 44, 42, 0.82) 100%)',
+    sectionGlow: 'rgba(24, 88, 74, 0.38)',
+    frameAccent: 'rgba(166, 232, 212, 0.36)',
   },
 ];
 
@@ -83,14 +91,74 @@ function markIntroSeen(): void {
   }
 }
 
+function Tilt3DCard({
+  reducedMotion,
+  className = '',
+  style,
+  children,
+}: {
+  reducedMotion: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+  children: ReactNode;
+}) {
+  const [tilt, setTilt] = useState<CardTilt>(() => computeCardTilt(0, 0, 7, true));
+
+  const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (reducedMotion) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+    const ny = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
+    setTilt(computeCardTilt(nx, ny, 6.5, false));
+  };
+
+  const reset = () => {
+    if (!reducedMotion) {
+      setTilt(computeCardTilt(0, 0, 6.5, true));
+    }
+  };
+
+  return (
+    <div
+      onPointerMove={handleMove}
+      onPointerLeave={reset}
+      className={`relative overflow-hidden ${className}`}
+      style={{
+        ...style,
+        transform: reducedMotion
+          ? 'none'
+          : `perspective(960px) rotateX(${tilt.rotateX}deg) rotateY(${tilt.rotateY}deg)`,
+        transition: reducedMotion
+          ? 'none'
+          : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
+      }}
+    >
+      {!reducedMotion ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background: `radial-gradient(circle 220px at ${tilt.glintX}% ${tilt.glintY}%, rgba(255, 244, 206, 0.16) 0%, rgba(255, 244, 206, 0) 70%)`,
+          }}
+        />
+      ) : null}
+      <div className="relative z-10">{children}</div>
+    </div>
+  );
+}
+
 function ParallaxPortrait({
   rootRef,
   reducedMotion,
   characterId,
+  frameAccent,
+  glowColor,
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>;
   reducedMotion: boolean;
   characterId: CharacterId;
+  frameAccent: string;
+  glowColor: string;
 }) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [offsetY, setOffsetY] = useState(0);
@@ -111,7 +179,7 @@ function ParallaxPortrait({
       const viewportH = window.innerHeight || 1;
       const centerDelta = (rect.top + rect.height * 0.5 - viewportH * 0.5) / viewportH;
       const clamped = Math.max(-1, Math.min(1, centerDelta));
-      setOffsetY(Math.round(clamped * -22));
+      setOffsetY(Math.round(clamped * -20));
     };
 
     const onScroll = () => {
@@ -138,13 +206,31 @@ function ParallaxPortrait({
           willChange: reducedMotion ? 'auto' : 'transform',
         }}
       >
-        <FestivalCharacter
-          characterId={characterId}
-          mood="idle"
-          variant="portrait"
+        <Tilt3DCard
           reducedMotion={reducedMotion}
-          className="aspect-[3/4] h-[340px] w-[255px] sm:h-[400px] sm:w-[300px] lg:h-[448px] lg:w-[336px]"
-        />
+          className="rounded-[28px] border p-3 sm:p-4"
+          style={{
+            background:
+              'linear-gradient(165deg, rgba(28, 22, 58, 0.72) 0%, rgba(12, 10, 28, 0.88) 100%)',
+            borderColor: frameAccent,
+            boxShadow: `0 28px 60px rgba(4, 3, 14, 0.65), 0 0 42px ${glowColor}, inset 0 1px 0 rgba(255, 244, 212, 0.25)`,
+          }}
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-4 rounded-2xl"
+            style={{
+              border: '1px solid rgba(243, 196, 104, 0.16)',
+            }}
+          />
+          <FestivalCharacter
+            characterId={characterId}
+            mood="idle"
+            variant="portrait"
+            reducedMotion={reducedMotion}
+            className="aspect-[3/4] h-[310px] w-[232px] sm:h-[372px] sm:w-[279px] lg:h-[420px] lg:w-[315px]"
+          />
+        </Tilt3DCard>
       </div>
     </div>
   );
@@ -249,8 +335,8 @@ export function LandingScreen({
       data-testid="landing-page"
       className="relative z-20 h-full w-full overflow-x-hidden overflow-y-auto"
       style={{
-        backgroundColor: '#14122B',
-        color: '#F6EEDC',
+        backgroundColor: '#0A081A',
+        color: '#FFF6E3',
       }}
     >
       {/* Once-per-visit skippable ~3s animated spark & diya intro */}
@@ -259,10 +345,10 @@ export function LandingScreen({
       {/* Minimal sticky header that fades in quietly after scrolling past the title screen */}
       <header
         aria-hidden={!scrolledPastHero}
-        className="fixed top-0 right-0 left-0 z-30 flex h-14 items-center justify-between border-b px-5 transition-opacity duration-300 sm:px-8"
+        className="fixed top-0 right-0 left-0 z-30 flex h-14 items-center justify-between border-b px-5 backdrop-blur-md transition-opacity duration-300 sm:px-8"
         style={{
-          backgroundColor: 'rgba(20, 18, 43, 0.92)',
-          borderColor: 'rgba(227, 178, 91, 0.25)',
+          backgroundColor: 'rgba(10, 8, 26, 0.88)',
+          borderColor: 'rgba(243, 196, 104, 0.28)',
           opacity: scrolledPastHero ? 1 : 0,
           pointerEvents: scrolledPastHero ? 'auto' : 'none',
         }}
@@ -275,8 +361,8 @@ export function LandingScreen({
               behavior: reducedMotion ? 'auto' : 'smooth',
             })
           }
-          className="font-display text-lg font-bold tracking-[0.14em] whitespace-nowrap"
-          style={{ color: '#F6EEDC' }}
+          className="font-display text-lg font-bold tracking-[0.16em] whitespace-nowrap"
+          style={{ color: '#FFF6E3' }}
         >
           Utsav
         </button>
@@ -287,8 +373,8 @@ export function LandingScreen({
               key={w.worldId}
               type="button"
               onClick={() => scrollToSection(`world-${w.worldId}`)}
-              className="whitespace-nowrap border-b border-transparent py-0.5 transition-colors hover:border-[#E3B25B]"
-              style={{ color: '#E8D9BC' }}
+              className="whitespace-nowrap border-b border-transparent py-0.5 transition-colors hover:border-[#F3C468]"
+              style={{ color: '#EBDCC0' }}
             >
               {w.title}
             </button>
@@ -298,17 +384,14 @@ export function LandingScreen({
         <button
           type="button"
           onClick={onPlay}
-          className="h-9 rounded-xl px-4 text-xs font-bold tracking-wider whitespace-nowrap transition-transform active:scale-95"
-          style={{
-            backgroundColor: '#E3B25B',
-            color: '#14122B',
-          }}
+          className="utsav-btn-3d h-10 rounded-xl px-5 text-xs font-bold tracking-wider uppercase whitespace-nowrap"
+          style={{ color: '#141028' }}
         >
           Play
         </button>
       </header>
 
-      {/* Full-screen Title Screen Hero with layered night scene canvas */}
+      {/* Full-screen Title Screen Hero with layered royal night scene canvas */}
       <section
         aria-label="Utsav title screen"
         className="relative flex min-h-[100svh] w-full flex-col items-center justify-center overflow-hidden px-6 py-16 text-center"
@@ -317,13 +400,13 @@ export function LandingScreen({
           <LandingNightCanvas reducedMotion={reducedMotion} paused={showIntro} />
         </div>
 
-        {/* Soft center legibility scrim so ivory/gold title reads sharply over sky lanterns */}
+        {/* Soft center legibility vignette so champagne gold & ivory title reads sharply */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 68% 54% at 50% 46%, rgba(16, 14, 34, 0.72) 0%, rgba(20, 18, 43, 0.25) 60%, rgba(20, 18, 43, 0) 100%)',
+              'radial-gradient(ellipse 68% 54% at 50% 46%, rgba(10, 8, 26, 0.78) 0%, rgba(14, 11, 32, 0.34) 60%, rgba(10, 8, 26, 0) 100%)',
           }}
         />
 
@@ -337,28 +420,37 @@ export function LandingScreen({
               : 'opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1), transform 0.75s cubic-bezier(0.16, 1, 0.3, 1)',
           }}
         >
+          {/* Delicate filigree emblem above hero headline */}
+          <div
+            aria-hidden="true"
+            className="mb-4 flex items-center gap-3"
+            style={{ color: '#F3C468', opacity: 0.85 }}
+          >
+            <span className="h-px w-12 bg-gradient-to-r from-transparent to-[#F3C468]" />
+            <span className="text-xs tracking-[0.3em]">◆</span>
+            <span className="h-px w-12 bg-gradient-to-l from-transparent to-[#F3C468]" />
+          </div>
+
           <h1
-            className="font-display font-bold tracking-[0.09em]"
+            className="font-display utsav-gold-foil font-bold tracking-[0.1em]"
             style={{
-              fontSize: 'clamp(3.35rem, 9vw, 6rem)',
-              lineHeight: 1,
-              color: '#F6EEDC',
-              textShadow: '0 8px 34px rgba(10, 8, 22, 0.65)',
+              fontSize: 'clamp(3.6rem, 9.5vw, 6.4rem)',
+              lineHeight: 0.98,
             }}
           >
             Utsav
           </h1>
 
           <p
-            className="font-display mt-3 text-base font-semibold tracking-[0.26em] uppercase sm:text-lg"
-            style={{ color: '#E3B25B' }}
+            className="font-display mt-3.5 text-sm font-semibold tracking-[0.3em] uppercase sm:text-base"
+            style={{ color: '#F3C468' }}
           >
             Path of Light
           </p>
 
           <p
             className="mt-5 max-w-md text-base leading-relaxed sm:text-lg"
-            style={{ color: '#F6EEDC', opacity: 0.9, textWrap: 'balance' }}
+            style={{ color: '#FBF1DB', opacity: 0.92, textWrap: 'balance' }}
           >
             Guide beams of light across three timeless festivals.
           </p>
@@ -367,12 +459,8 @@ export function LandingScreen({
             type="button"
             data-landing-play="hero"
             onClick={onPlay}
-            className={`${reducedMotion ? '' : 'utsav-btn-shine'} mt-9 flex h-14 min-w-[208px] items-center justify-center rounded-2xl px-10 text-base font-bold tracking-[0.1em] whitespace-nowrap transition-transform hover:scale-[1.02] active:scale-95`}
-            style={{
-              backgroundColor: '#E3B25B',
-              color: '#14122B',
-              boxShadow: '0 10px 30px rgba(227, 178, 91, 0.28)',
-            }}
+            className={`${reducedMotion ? '' : 'utsav-btn-shine'} utsav-btn-3d mt-9 flex h-14 min-w-[216px] items-center justify-center rounded-2xl px-10 text-base font-bold tracking-[0.14em] uppercase whitespace-nowrap hover:scale-[1.02]`}
+            style={{ color: '#141028' }}
           >
             Play
           </button>
@@ -380,8 +468,8 @@ export function LandingScreen({
           <button
             type="button"
             onClick={() => scrollToSection('world-diwali')}
-            className="mt-5 text-sm font-medium tracking-wide whitespace-nowrap transition-opacity hover:opacity-100"
-            style={{ color: '#F6EEDC', opacity: 0.72 }}
+            className="mt-5 min-h-10 px-4 text-sm font-medium tracking-wider whitespace-nowrap transition-opacity hover:opacity-100"
+            style={{ color: '#FBF1DB', opacity: 0.78 }}
           >
             Explore worlds
           </button>
@@ -397,10 +485,10 @@ export function LandingScreen({
           aria-labelledby={`heading-${world.worldId}`}
           className="relative w-full border-t px-6 py-24 sm:px-8 sm:py-28 lg:py-32"
           style={{
-            borderColor: 'rgba(227, 178, 91, 0.16)',
-            background: `radial-gradient(ellipse 65% 58% at ${
+            borderColor: 'rgba(243, 196, 104, 0.2)',
+            background: `radial-gradient(ellipse 68% 60% at ${
               world.reversed ? '72%' : '28%'
-            } 50%, ${world.sectionGlow} 0%, rgba(20, 18, 43, 0) 74%)`,
+            } 50%, ${world.sectionGlow} 0%, rgba(10, 8, 26, 0) 74%)`,
           }}
         >
           <div
@@ -412,6 +500,8 @@ export function LandingScreen({
               rootRef={scrollRef}
               reducedMotion={reducedMotion}
               characterId={world.characterId}
+              frameAccent={world.frameAccent}
+              glowColor={world.sectionGlow}
             />
 
             <ScrollReveal
@@ -421,40 +511,39 @@ export function LandingScreen({
             >
               <h2
                 id={`heading-${world.worldId}`}
-                className="font-display font-bold tracking-[0.06em]"
+                className="font-display utsav-gold-foil font-bold tracking-[0.06em]"
                 style={{
-                  fontSize: 'clamp(2.2rem, 4.2vw, 3.25rem)',
+                  fontSize: 'clamp(2.25rem, 4.4vw, 3.35rem)',
                   lineHeight: 1.08,
-                  color: '#F6EEDC',
                 }}
               >
                 {world.title}
               </h2>
 
-              <div
+              <Tilt3DCard
+                reducedMotion={reducedMotion}
                 className="mt-6 w-full rounded-2xl border px-6 py-5"
                 style={{
-                  backgroundColor: world.panelBg,
-                  borderColor: 'rgba(227, 178, 91, 0.42)',
+                  background: world.panelGradient,
+                  borderColor: world.frameAccent,
+                  boxShadow:
+                    '0 20px 44px rgba(4, 3, 14, 0.52), inset 0 1px 0 rgba(255, 245, 214, 0.22)',
                 }}
               >
-                <p
-                  className="text-base leading-relaxed"
-                  style={{ color: '#F6EEDC' }}
-                >
+                <p className="text-base leading-relaxed" style={{ color: '#FFF8EB' }}>
                   {world.line1}
                 </p>
                 <p
-                  className="mt-2 text-base leading-relaxed"
-                  style={{ color: '#F6EEDC', opacity: 0.9 }}
+                  className="mt-2.5 text-base leading-relaxed"
+                  style={{ color: '#F5E8CE', opacity: 0.92 }}
                 >
                   {world.line2}
                 </p>
-              </div>
+              </Tilt3DCard>
 
               <p
-                className="mt-4 text-xs font-medium tracking-wide"
-                style={{ color: '#E3B25B', opacity: 0.9 }}
+                className="mt-4 text-xs font-semibold tracking-wider uppercase"
+                style={{ color: '#F3C468', opacity: 0.92 }}
               >
                 {world.meta}
               </p>
@@ -462,12 +551,8 @@ export function LandingScreen({
               <button
                 type="button"
                 onClick={() => onPlayWorld(world.worldId)}
-                className="mt-7 flex h-12 min-w-[172px] items-center justify-center rounded-xl border px-7 text-sm font-bold tracking-wide whitespace-nowrap transition-transform active:scale-95"
-                style={{
-                  backgroundColor: '#E3B25B',
-                  borderColor: '#E3B25B',
-                  color: '#14122B',
-                }}
+                className="utsav-btn-3d mt-7 flex h-12 min-w-[184px] items-center justify-center rounded-xl border border-[#FFE5A3]/40 px-7 text-sm font-bold tracking-wider uppercase whitespace-nowrap"
+                style={{ color: '#141028' }}
               >
                 {world.ctaLabel}
               </button>
@@ -481,9 +566,9 @@ export function LandingScreen({
         aria-label="Start playing"
         className="w-full border-t px-6 py-24 text-center sm:px-8"
         style={{
-          borderColor: 'rgba(227, 178, 91, 0.16)',
+          borderColor: 'rgba(243, 196, 104, 0.2)',
           background:
-            'radial-gradient(ellipse 60% 68% at 50% 50%, rgba(227, 178, 91, 0.12) 0%, rgba(20, 18, 43, 0) 72%)',
+            'radial-gradient(ellipse 60% 68% at 50% 50%, rgba(243, 196, 104, 0.14) 0%, rgba(10, 8, 26, 0) 72%)',
         }}
       >
         <ScrollReveal
@@ -492,11 +577,10 @@ export function LandingScreen({
           className="mx-auto flex max-w-md flex-col items-center"
         >
           <h2
-            className="font-display font-bold tracking-[0.06em]"
+            className="font-display utsav-gold-foil font-bold tracking-[0.06em]"
             style={{
-              fontSize: 'clamp(1.9rem, 3.8vw, 2.75rem)',
+              fontSize: 'clamp(1.95rem, 4vw, 2.85rem)',
               lineHeight: 1.12,
-              color: '#F6EEDC',
             }}
           >
             Begin the journey
@@ -505,12 +589,8 @@ export function LandingScreen({
             type="button"
             data-landing-play="footer"
             onClick={onPlay}
-            className={`${reducedMotion ? '' : 'utsav-btn-shine'} mt-8 flex h-14 min-w-[208px] items-center justify-center rounded-2xl px-10 text-base font-bold tracking-[0.1em] whitespace-nowrap transition-transform hover:scale-[1.02] active:scale-95`}
-            style={{
-              backgroundColor: '#E3B25B',
-              color: '#14122B',
-              boxShadow: '0 10px 30px rgba(227, 178, 91, 0.24)',
-            }}
+            className={`${reducedMotion ? '' : 'utsav-btn-shine'} utsav-btn-3d mt-8 flex h-14 min-w-[216px] items-center justify-center rounded-2xl px-10 text-base font-bold tracking-[0.14em] uppercase whitespace-nowrap hover:scale-[1.02]`}
+            style={{ color: '#141028' }}
           >
             Play
           </button>
@@ -521,25 +601,25 @@ export function LandingScreen({
       <footer
         className="w-full border-t px-6 py-8 sm:px-8"
         style={{
-          borderColor: 'rgba(227, 178, 91, 0.14)',
-          backgroundColor: '#0F0D20',
+          borderColor: 'rgba(243, 196, 104, 0.16)',
+          backgroundColor: '#070514',
         }}
       >
         <div className="mx-auto flex w-full max-w-5xl flex-col items-center justify-between gap-4 text-xs sm:flex-row">
           <span
-            className="font-display font-semibold tracking-[0.14em]"
-            style={{ color: '#F6EEDC' }}
+            className="font-display font-semibold tracking-[0.16em]"
+            style={{ color: '#FFF6E3' }}
           >
             Utsav
           </span>
 
-          <div className="flex items-center gap-6" style={{ color: '#E8D9BC' }}>
+          <div className="flex items-center gap-6" style={{ color: '#EBDCC0' }}>
             {WORLD_SECTIONS.map((w) => (
               <button
                 key={w.worldId}
                 type="button"
                 onClick={() => scrollToSection(`world-${w.worldId}`)}
-                className="whitespace-nowrap hover:underline"
+                className="min-h-10 whitespace-nowrap hover:underline"
               >
                 {w.title}
               </button>
@@ -552,7 +632,7 @@ export function LandingScreen({
                   behavior: reducedMotion ? 'auto' : 'smooth',
                 })
               }
-              className="whitespace-nowrap hover:underline"
+              className="min-h-10 whitespace-nowrap hover:underline"
             >
               Top
             </button>

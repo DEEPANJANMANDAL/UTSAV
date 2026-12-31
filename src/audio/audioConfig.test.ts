@@ -6,6 +6,7 @@ import {
   DEFAULT_VOLUME_SETTINGS,
   getMusicUrlForWorld,
   getSfxUrl,
+  getWorldMusicArrangement,
   getWorldSynthScale,
   type AudioSfxId,
 } from './audioConfig';
@@ -49,4 +50,29 @@ test('each world provides a distinct Web Audio synth scale fallback', () => {
   assert.ok(diwali.notesHz.length >= 5);
   assert.ok(puja.notesHz.length >= 5);
   assert.ok(xmas.notesHz.length >= 5);
+});
+
+test('each festival has a distinct musical arrangement with unique instrument, percussion, and melody', () => {
+  const diwali = getWorldMusicArrangement('diwali');
+  const puja = getWorldMusicArrangement('durga-puja');
+  const xmas = getWorldMusicArrangement('christmas');
+
+  assert.equal(diwali.instrument, 'sitar');
+  assert.equal(diwali.percussion, 'tabla');
+  assert.equal(puja.instrument, 'shehnai');
+  assert.equal(puja.percussion, 'dhak');
+  assert.equal(xmas.instrument, 'celesta');
+  assert.equal(xmas.percussion, 'sleighbell');
+
+  assert.notDeepEqual(
+    diwali.steps.map((s) => s.freqHz),
+    puja.steps.map((s) => s.freqHz),
+  );
+  assert.notDeepEqual(
+    puja.steps.map((s) => s.freqHz),
+    xmas.steps.map((s) => s.freqHz),
+  );
+  assert.ok(diwali.steps.length >= 24);
+  assert.ok(puja.steps.length >= 24);
+  assert.ok(xmas.steps.length >= 24);
 });

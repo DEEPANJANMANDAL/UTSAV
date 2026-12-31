@@ -368,6 +368,58 @@
   animation: utsav-hero-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
 }
 
+@keyframes utsav-screen-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.utsav-screen-enter {
+  animation: utsav-screen-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.utsav-gold-foil {
+  background: linear-gradient(180deg, #fff8e2 0%, #f5ce7a 52%, #c98c31 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 8px 26px rgba(8, 6, 20, 0.72));
+}
+
+.utsav-btn-3d {
+  background: linear-gradient(180deg, #f6d383 0%, #e3b25b 58%, #c78f34 100%);
+  box-shadow:
+    0 12px 30px rgba(227, 178, 91, 0.32),
+    0 2px 6px rgba(8, 6, 20, 0.45),
+    inset 0 1px 0 rgba(255, 251, 232, 0.78),
+    inset 0 -2px 0 rgba(124, 72, 16, 0.48);
+}
+
+[data-reduced-motion='false'] button {
+  transition:
+    transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 150ms ease,
+    box-shadow 160ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease,
+    opacity 150ms ease;
+}
+
+@media (hover: hover) {
+  [data-reduced-motion='false'] button:not(:disabled):hover {
+    filter: brightness(1.06);
+  }
+}
+
+[data-reduced-motion='false'] button:not(:disabled):active {
+  transform: translateY(1px) scale(0.972);
+}
+
 @keyframes utsav-shine-sweep {
   0% {
     transform: translateX(-140%) skewX(-22deg);
@@ -399,6 +451,18 @@
   pointer-events: none;
 }
 
+[data-reduced-motion='true'] .utsav-btn-shine::after {
+  display: none;
+}
+
+[data-reduced-motion='true'] *,
+[data-reduced-motion='true'] *::before,
+[data-reduced-motion='true'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .utsav-btn-shine::after {
     display: none;
@@ -411,3 +475,5 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+
