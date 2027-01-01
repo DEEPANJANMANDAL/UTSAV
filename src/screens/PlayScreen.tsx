@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Flame,
   Layers,
   Lightbulb,
@@ -1072,18 +1073,36 @@ export function PlayScreen({
                 <Sparkles size={15} />
                 <span>Beam Art Postcard</span>
               </button>
-              <button
-                type="button"
-                onClick={onRestart}
-                className="h-10 w-full rounded-xl border text-sm font-medium transition-transform active:scale-[0.98]"
-                style={{
-                  backgroundColor: theme.surface,
-                  borderColor: theme.surfaceBorder,
-                  color: theme.textPrimary,
-                }}
-              >
-                Replay
-              </button>
+              <div className={isDaily ? 'flex' : 'grid grid-cols-2 gap-2'}>
+                <button
+                  type="button"
+                  onClick={onRestart}
+                  className="h-10 w-full rounded-xl border text-sm font-medium whitespace-nowrap transition-transform active:scale-[0.98]"
+                  style={{
+                    backgroundColor: theme.surface,
+                    borderColor: theme.surfaceBorder,
+                    color: theme.textPrimary,
+                  }}
+                >
+                  Replay
+                </button>
+                {!isDaily ? (
+                  <button
+                    type="button"
+                    onClick={onBack}
+                    aria-label="Back to stages"
+                    className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border text-sm font-medium whitespace-nowrap transition-transform active:scale-[0.98]"
+                    style={{
+                      backgroundColor: theme.surface,
+                      borderColor: theme.surfaceBorderStrong,
+                      color: theme.textSecondary,
+                    }}
+                  >
+                    <ArrowLeft className="h-4 w-4 shrink-0" />
+                    <span>Stages</span>
+                  </button>
+                ) : null}
+              </div>
             </div>
           </div>
         </div>
@@ -1187,6 +1206,20 @@ export function PlayScreen({
                 }}
               >
                 Replay Tutorial
+              </button>
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Back to lobby"
+                className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border text-sm font-medium transition-transform active:scale-[0.98]"
+                style={{
+                  backgroundColor: theme.surface,
+                  borderColor: theme.surfaceBorderStrong,
+                  color: theme.textSecondary,
+                }}
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" />
+                <span>Back to Lobby</span>
               </button>
             </div>
           </div>

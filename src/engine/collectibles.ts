@@ -1,3 +1,7 @@
+/**
+ * Collectible lantern skins and consumable puzzle tools earned strictly with
+ * gameplay stars (no real-money purchases).
+ */
 import type {
   LanternSkinId,
   SavedProgress,

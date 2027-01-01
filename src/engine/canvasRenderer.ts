@@ -42,6 +42,7 @@ export interface CanvasBoardState {
   treeStarProgress?: number;
   lanternSkin?: LanternSkinId;
   stageNumber?: number;
+  colorBlindSymbols?: boolean;
 }
 
 function getLightPalette(
@@ -85,11 +86,12 @@ function drawColorGlyph(
   color: LightColor | undefined,
   radius: number,
   strokeStyle: string,
+  highContrast = false,
 ): void {
   ctx.save();
   ctx.strokeStyle = strokeStyle;
   ctx.fillStyle = strokeStyle;
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = highContrast ? 2.3 : 1.6;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const r = radius * 0.45;
@@ -97,34 +99,50 @@ function drawColorGlyph(
     // Crisp ruby diamond emblem (non-hue-only cue)
     ctx.beginPath();
     ctx.moveTo(0, -r);
-    ctx.lineTo(r * 0.82, 0);
+    ctx.lineTo(r * 0.85, 0);
     ctx.lineTo(0, r);
-    ctx.lineTo(-r * 0.82, 0);
+    ctx.lineTo(-r * 0.85, 0);
     ctx.closePath();
+    if (highContrast) {
+      ctx.globalAlpha = 0.28;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     ctx.stroke();
   } else if (color === 'green') {
-    // Evergreen holly chevron
+    // Evergreen triangle emblem (clearly distinct from diamond & star)
     ctx.beginPath();
-    ctx.moveTo(0, -r * 0.9);
-    ctx.lineTo(r * 0.85, r * 0.45);
-    ctx.lineTo(0, r * 0.95);
-    ctx.lineTo(-r * 0.85, r * 0.45);
+    ctx.moveTo(0, -r * 0.95);
+    ctx.lineTo(r * 0.9, r * 0.82);
+    ctx.lineTo(-r * 0.9, r * 0.82);
     ctx.closePath();
-    ctx.moveTo(0, -r * 0.9);
-    ctx.lineTo(0, r * 0.95);
+    if (highContrast) {
+      ctx.globalAlpha = 0.28;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     ctx.stroke();
   } else if (color === 'yellow') {
     // Golden 4-point sparkle
     ctx.beginPath();
-    ctx.moveTo(0, -r * 1.1);
-    ctx.lineTo(r * 0.32, -r * 0.32);
-    ctx.lineTo(r * 1.1, 0);
-    ctx.lineTo(r * 0.32, r * 0.32);
-    ctx.lineTo(0, r * 1.1);
-    ctx.lineTo(-r * 0.32, r * 0.32);
-    ctx.lineTo(-r * 1.1, 0);
-    ctx.lineTo(-r * 0.32, -r * 0.32);
+    ctx.moveTo(0, -r * 1.12);
+    ctx.lineTo(r * 0.34, -r * 0.34);
+    ctx.lineTo(r * 1.12, 0);
+    ctx.lineTo(r * 0.34, r * 0.34);
+    ctx.lineTo(0, r * 1.12);
+    ctx.lineTo(-r * 0.34, r * 0.34);
+    ctx.lineTo(-r * 1.12, 0);
+    ctx.lineTo(-r * 0.34, -r * 0.34);
     ctx.closePath();
+    if (highContrast) {
+      ctx.globalAlpha = 0.32;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.stroke();
+  } else if (color === 'white' && highContrast) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();
@@ -432,6 +450,31 @@ function drawBoard(
       ctx.moveTo(fx, fy);
       ctx.lineTo(tx, ty);
       ctx.stroke();
+
+      // Colour-blind symbol badges stamped along coloured beams
+      if (board.colorBlindSymbols && seg.color && seg.color !== 'white') {
+        const dx = tx - fx;
+        const dy = ty - fy;
+        const dist = Math.hypot(dx, dy);
+        const steps = Math.max(1, Math.floor(dist / Math.max(38, tileSize * 1.1)));
+        const badgeR = Math.max(6.5, tileSize * 0.12);
+        for (let s = 1; s <= steps; s += 1) {
+          const t = s / (steps + 1);
+          const bx = fx + dx * t;
+          const by = fy + dy * t;
+          ctx.save();
+          ctx.translate(bx, by);
+          ctx.fillStyle = 'rgba(10, 8, 24, 0.86)';
+          ctx.strokeStyle = pal.solid;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, badgeR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          drawColorGlyph(ctx, seg.color, badgeR * 1.42, '#FFFFFF', true);
+          ctx.restore();
+        }
+      }
     }
 
     // Golden mixing burst wherever red and green beams overlap
@@ -471,6 +514,7 @@ function drawBoard(
   const beatPhase = board.beatPhase ?? 0;
   const activeSkinId = board.lanternSkin ?? 'classic-brass';
   const skinDef = getLanternSkinDef(activeSkinId);
+  const showColorBlindSymbols = Boolean(board.colorBlindSymbols);
 
   for (const tile of board.tiles) {
     const cx = originX + (tile.col + 0.5) * tileSize;
@@ -606,8 +650,19 @@ function drawBoard(
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Subtle inner non-hue-only glyph
-      drawColorGlyph(ctx, tile.color, r * 1.12, pal.core);
+      // Inner symbol marker (high-contrast badge when Colour-blind symbols is enabled)
+      if (showColorBlindSymbols) {
+        ctx.fillStyle = 'rgba(10, 8, 24, 0.84)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2);
+        ctx.fill();
+        drawColorGlyph(ctx, tile.color, r * 1.24, '#FFFFFF', true);
+      } else {
+        ctx.save();
+        ctx.globalAlpha = 0.45;
+        drawColorGlyph(ctx, tile.color, r * 1.05, pal.core, false);
+        ctx.restore();
+      }
 
       // Glass specular highlight crescent
       ctx.fillStyle = 'rgba(255,255,255,0.6)';
@@ -754,10 +809,18 @@ function drawBoard(
         ctx.fill();
         ctx.stroke();
 
-        // Crisp inner diamond highlight
-        ctx.fillStyle = isLit ? '#FFFFFF' : 'rgba(254, 252, 232, 0.4)';
-        drawStarPolygon(ctx, outerR * 0.42, innerR * 0.38, 4);
-        ctx.fill();
+        // Crisp inner diamond highlight (or colour-blind 4-point star cue)
+        if (showColorBlindSymbols) {
+          ctx.fillStyle = 'rgba(10, 8, 24, 0.82)';
+          ctx.beginPath();
+          ctx.arc(0, 0, outerR * 0.56, 0, Math.PI * 2);
+          ctx.fill();
+          drawColorGlyph(ctx, tile.color ?? 'yellow', outerR * 1.08, '#FFFFFF', true);
+        } else {
+          ctx.fillStyle = isLit ? '#FFFFFF' : 'rgba(254, 252, 232, 0.4)';
+          drawStarPolygon(ctx, outerR * 0.42, innerR * 0.38, 4);
+          ctx.fill();
+        }
       } else if (theme.id === 'diwali' || theme.id === 'durga-puja') {
         // Traditional clay diya / collectible lantern bowl
         const r = tileSize * 0.28;
@@ -815,6 +878,17 @@ function drawBoard(
           ctx.lineTo(0, -r * 0.32);
           ctx.stroke();
         }
+
+        if (showColorBlindSymbols && tile.color && tile.color !== 'white') {
+          ctx.save();
+          ctx.translate(0, r * 0.48);
+          ctx.fillStyle = 'rgba(10, 8, 24, 0.85)';
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.46, 0, Math.PI * 2);
+          ctx.fill();
+          drawColorGlyph(ctx, tile.color, r * 0.86, '#FFFFFF', true);
+          ctx.restore();
+        }
       } else {
         // Festive hanging bauble target for Christmas (colour-matched & hollow when unlit)
         const rad = tileSize * 0.26;
@@ -841,10 +915,20 @@ function drawBoard(
         ctx.stroke();
 
         // Inner glyph so colour requirement is readable without relying solely on hue
-        if (tile.color && tile.color !== 'white') {
+        if (showColorBlindSymbols) {
           ctx.save();
           ctx.translate(0, 1);
-          drawColorGlyph(ctx, tile.color, rad * 1.1, isLit ? '#FFFFFF' : pal.solid);
+          ctx.fillStyle = 'rgba(10, 8, 24, 0.85)';
+          ctx.beginPath();
+          ctx.arc(0, 0, rad * 0.68, 0, Math.PI * 2);
+          ctx.fill();
+          drawColorGlyph(ctx, tile.color ?? 'white', rad * 1.24, '#FFFFFF', true);
+          ctx.restore();
+        } else if (tile.color && tile.color !== 'white') {
+          ctx.save();
+          ctx.translate(0, 1);
+          ctx.globalAlpha = 0.52;
+          drawColorGlyph(ctx, tile.color, rad * 1.05, isLit ? '#FFFFFF' : pal.solid, false);
           ctx.restore();
         } else {
           ctx.fillStyle = isLit ? '#FFFFFF' : theme.bgDeep;

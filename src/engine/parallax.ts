@@ -1,3 +1,7 @@
+/**
+ * Normalized `[-1, 1]` parallax math driving layered festival backgrounds.
+ * All motion offsets collapse to `{ x: 0, y: 0 }` when reduced motion is enabled.
+ */
 export interface ParallaxOffset {
   x: number;
   y: number;

@@ -30,12 +30,14 @@ test('clampVolume and computeEffectiveGain handle bounds and mute state cleanly'
   assert.equal(clampVolume(0.65), 0.65);
 
   assert.equal(computeEffectiveGain(true, 0.9, 0.8), 0);
-  assert.ok(Math.abs(computeEffectiveGain(false, 0.5, 0.8) - 0.4) < 1e-6);
+  assert.equal(computeEffectiveGain(false, 0.9, 0.8, false), 0);
+  assert.ok(Math.abs(computeEffectiveGain(false, 0.5, 0.8, true) - 0.4) < 1e-6);
   assert.ok(
     computeEffectiveGain(
       DEFAULT_VOLUME_SETTINGS.muted,
       DEFAULT_VOLUME_SETTINGS.masterVolume,
       DEFAULT_VOLUME_SETTINGS.musicVolume,
+      DEFAULT_VOLUME_SETTINGS.musicEnabled,
     ) > 0,
   );
 });

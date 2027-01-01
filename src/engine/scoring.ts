@@ -7,8 +7,10 @@ import type {
   TileConfig,
 } from './types';
 
+/** Star rating awarded relative to a stage's target par moves. */
 export type StarRating = 1 | 2 | 3;
 
+/** Awards 3 stars at/under par, 2 stars within par + 2 moves, and 1 star otherwise. */
 export function calculateStarRating(moves: number, parMoves: number): StarRating {
   const safePar = Math.max(1, parMoves);
   if (moves <= safePar) {
@@ -20,6 +22,7 @@ export function calculateStarRating(moves: number, parMoves: number): StarRating
   return 1;
 }
 
+/** Formats elapsed seconds as `m:ss` (clamped to non-negative whole seconds). */
 export function formatTimer(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
   const mins = Math.floor(safe / 60);
@@ -27,6 +30,7 @@ export function formatTimer(totalSeconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
+/** Returns the first unlocked tile whose current orientation differs from the saved solution. */
 export function findHintTile(
   level: LevelDefinition,
   currentTiles: readonly TileConfig[],

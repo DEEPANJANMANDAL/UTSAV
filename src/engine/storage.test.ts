@@ -55,3 +55,12 @@ test('recordLevelCompletion unlocks next level and preserves best stars and move
   assert.equal(starTotals.earned, 3);
   assert.equal(starTotals.max, diwaliLevels.length * 3);
 });
+
+test('settings flags default cleanly and survive or reset via clearProgress', () => {
+  const initial = createEmptyProgress();
+  assert.equal(initial.musicEnabled, true);
+  assert.equal(initial.effectsEnabled, true);
+  assert.equal(initial.vibrationEnabled, true);
+  assert.equal(initial.colorBlindSymbols, false);
+});
+

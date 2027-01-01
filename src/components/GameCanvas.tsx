@@ -45,6 +45,8 @@ export function GameCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  // Mirror latest React props into a ref so the 60fps Canvas loop stays mounted
+  // across HUD updates (moves, timer, pause) without resetting particles or backdrops.
   const stateRef = useRef({
     theme,
     showBoard,

@@ -1,3 +1,8 @@
+/**
+ * Deterministic, date-seeded daily puzzle generator and streak tracker.
+ * Each UTC date key (`YYYY-MM-DD`) produces the same verified-solvable board
+ * rotating across Diwali, Durga Puja, and Christmas.
+ */
 import { WORLD_ORDER, type WorldId } from '../styles/theme';
 import {
   rotateDirection,

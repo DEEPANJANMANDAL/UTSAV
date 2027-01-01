@@ -18,6 +18,7 @@ import {
   unlockLanternSkin,
 } from './engine/collectibles';
 import { getCharacterForWorld } from './engine/characters';
+import { triggerHaptic } from './engine/haptics';
 import { getDailyPuzzle } from './engine/lobby';
 import {
   rotateDirection,
@@ -206,6 +207,10 @@ export default function App() {
   const masterVolume = progress.masterVolume ?? DEFAULT_VOLUME_SETTINGS.masterVolume;
   const musicVolume = progress.musicVolume ?? DEFAULT_VOLUME_SETTINGS.musicVolume;
   const sfxVolume = progress.sfxVolume ?? DEFAULT_VOLUME_SETTINGS.sfxVolume;
+  const musicEnabled = progress.musicEnabled !== false;
+  const effectsEnabled = progress.effectsEnabled !== false;
+  const vibrationEnabled = progress.vibrationEnabled !== false;
+  const colorBlindSymbols = Boolean(progress.colorBlindSymbols);
 
   const theme = useMemo(() => getWorldTheme(worldId), [worldId]);
   const cssVars = useMemo(() => getWorldCssVars(theme), [theme]);
@@ -316,6 +321,7 @@ export default function App() {
       isTreeStarFinale: Boolean(activeLevel.isTreeStarFinale),
       treeStarProgress,
       lanternSkin: equippedLanternSkin,
+      colorBlindSymbols,
     };
   }, [
     screen,
@@ -334,17 +340,20 @@ export default function App() {
     sandhiProgress,
     treeStarProgress,
     equippedLanternSkin,
+    colorBlindSymbols,
   ]);
 
-  // Sync audio mute & volume settings
+  // Sync audio mute, channels & volume settings
   useEffect(() => {
     audioManager.setVolumes({
       muted: progress.muted,
+      musicEnabled,
+      effectsEnabled,
       masterVolume,
       musicVolume,
       sfxVolume,
     });
-  }, [progress.muted, masterVolume, musicVolume, sfxVolume]);
+  }, [progress.muted, musicEnabled, effectsEnabled, masterVolume, musicVolume, sfxVolume]);
 
   // Switch background music per active world
   useEffect(() => {
@@ -714,6 +723,7 @@ export default function App() {
     setMoves((m) => Math.max(0, m - 1));
     setHintCoord(null);
     audioManager.playTap();
+    triggerHaptic('tap', vibrationEnabled);
     if (tutorialStep === 'undo') {
       setTutorialStep((curr) =>
         curr ? advanceTutorial(curr, { type: 'undo-used' }) : null,
@@ -726,6 +736,7 @@ export default function App() {
     history,
     freeUndoRemaining,
     toolInventory.extraUndo,
+    vibrationEnabled,
   ]);
 
   const handleUseExtraUndo = useCallback(() => {
@@ -738,7 +749,15 @@ export default function App() {
     setMoves((m) => Math.max(0, m - 1));
     setHintCoord(null);
     audioManager.playTap();
-  }, [paused, levelComplete, tutorialStep, history, toolInventory.extraUndo]);
+    triggerHaptic('tap', vibrationEnabled);
+  }, [
+    paused,
+    levelComplete,
+    tutorialStep,
+    history,
+    toolInventory.extraUndo,
+    vibrationEnabled,
+  ]);
 
   const handleUseSparkHint = useCallback(() => {
     if (paused || levelComplete || tutorialStep !== null) return;
@@ -764,7 +783,16 @@ export default function App() {
     setHintCoord(target);
     setSparkUsed(true);
     audioManager.playTarget();
-  }, [paused, levelComplete, tutorialStep, toolInventory.sparkHint, activeLevel, boardTiles]);
+    triggerHaptic('target', vibrationEnabled);
+  }, [
+    paused,
+    levelComplete,
+    tutorialStep,
+    toolInventory.sparkHint,
+    activeLevel,
+    boardTiles,
+    vibrationEnabled,
+  ]);
 
   const handleUseTimeFreeze = useCallback(() => {
     if (paused || levelComplete || tutorialStep !== null) return;
@@ -772,12 +800,14 @@ export default function App() {
     setProgress((prev) => consumeTool(prev, 'timeFreeze').progress);
     setFreezeSecondsRemaining(TIME_FREEZE_DURATION_SECONDS);
     audioManager.playWorldChime();
+    triggerHaptic('tap', vibrationEnabled);
   }, [
     paused,
     levelComplete,
     tutorialStep,
     toolInventory.timeFreeze,
     freezeSecondsRemaining,
+    vibrationEnabled,
   ]);
 
   const handleUnlockSkin = useCallback((skinId: LanternSkinId) => {
@@ -785,6 +815,7 @@ export default function App() {
       const res = unlockLanternSkin(prev, skinId);
       if (res.ok) {
         audioManager.playWorldChime();
+        triggerHaptic('target', prev.vibrationEnabled !== false);
       }
       return res.progress;
     });
@@ -795,6 +826,7 @@ export default function App() {
       const res = equipLanternSkin(prev, skinId);
       if (res.ok) {
         audioManager.playTap();
+        triggerHaptic('tap', prev.vibrationEnabled !== false);
       }
       return res.progress;
     });
@@ -805,6 +837,7 @@ export default function App() {
       const res = craftToolWithStars(prev, toolId);
       if (res.ok) {
         audioManager.playTarget();
+        triggerHaptic('target', prev.vibrationEnabled !== false);
       }
       return res.progress;
     });
@@ -862,6 +895,7 @@ export default function App() {
       if (idx === -1) return;
       const tile = boardTiles[idx];
       if (tile.locked) {
+        triggerHaptic('locked', vibrationEnabled);
         return;
       }
       const isMirrorOrSplitter =
@@ -900,6 +934,7 @@ export default function App() {
           : currentHint,
       );
       audioManager.playMirrorTurn();
+      triggerHaptic('tap', vibrationEnabled);
       const nextTrace = traceLightPath(
         activeLevel.cols,
         activeLevel.rows,
@@ -926,6 +961,10 @@ export default function App() {
       activeLevel.rows,
       effectiveGateOpen,
       trace.segments.length,
+      vibrationEnabled,
+      stageDemoActive,
+      stageDemoPhase,
+      clearDemoTimers,
     ],
   );
 
@@ -933,11 +972,12 @@ export default function App() {
   useEffect(() => {
     if (tutorialStep === 'light' && trace.allReceiversLit) {
       audioManager.playLevelLit();
+      triggerHaptic('victory', vibrationEnabled);
       setTutorialStep((curr) =>
         curr ? advanceTutorial(curr, { type: 'target-lit' }) : null,
       );
     }
-  }, [tutorialStep, trace.allReceiversLit]);
+  }, [tutorialStep, trace.allReceiversLit, vibrationEnabled]);
 
   // Detect level completion & award 3-star rating
   useEffect(() => {
@@ -958,6 +998,7 @@ export default function App() {
       } else {
         audioManager.playVictory();
       }
+      triggerHaptic('victory', vibrationEnabled);
       setHintCoord(null);
       setEarnedStars(stars);
       setLevelComplete(true);
@@ -1050,9 +1091,18 @@ export default function App() {
       !trace.allReceiversLit
     ) {
       audioManager.playTarget();
+      triggerHaptic('target', vibrationEnabled);
     }
     prevLitCountRef.current = litCount;
-  }, [screen, paused, levelComplete, tutorialStep, trace.litReceivers.length, trace.allReceiversLit]);
+  }, [
+    screen,
+    paused,
+    levelComplete,
+    tutorialStep,
+    trace.litReceivers.length,
+    trace.allReceiversLit,
+    vibrationEnabled,
+  ]);
 
   const handleToggleMute = useCallback(() => {
     setProgress((prev) => {
@@ -1061,7 +1111,53 @@ export default function App() {
       if (!nextMuted) {
         audioManager.playTap();
       }
+      triggerHaptic('tap', prev.vibrationEnabled !== false);
       return { ...prev, muted: nextMuted };
+    });
+  }, []);
+
+  const handleToggleMusicEnabled = useCallback(() => {
+    setProgress((prev) => {
+      const nextEnabled = prev.musicEnabled === false;
+      audioManager.unlock();
+      audioManager.setMusicEnabled(nextEnabled);
+      if (nextEnabled) {
+        audioManager.playTap();
+      }
+      triggerHaptic('tap', prev.vibrationEnabled !== false);
+      return { ...prev, musicEnabled: nextEnabled };
+    });
+  }, []);
+
+  const handleToggleEffectsEnabled = useCallback(() => {
+    setProgress((prev) => {
+      const nextEnabled = prev.effectsEnabled === false;
+      audioManager.unlock();
+      audioManager.setEffectsEnabled(nextEnabled);
+      if (nextEnabled) {
+        audioManager.playTarget();
+      }
+      triggerHaptic('tap', prev.vibrationEnabled !== false);
+      return { ...prev, effectsEnabled: nextEnabled };
+    });
+  }, []);
+
+  const handleToggleVibrationEnabled = useCallback(() => {
+    audioManager.playTap();
+    setProgress((prev) => {
+      const nextEnabled = prev.vibrationEnabled === false;
+      if (nextEnabled) {
+        triggerHaptic('tap', true);
+      }
+      return { ...prev, vibrationEnabled: nextEnabled };
+    });
+  }, []);
+
+  const handleToggleColorBlindSymbols = useCallback(() => {
+    audioManager.playTap();
+    setProgress((prev) => {
+      triggerHaptic('tap', prev.vibrationEnabled !== false);
+      return { ...prev, colorBlindSymbols: !prev.colorBlindSymbols };
     });
   }, []);
 
@@ -1086,23 +1182,39 @@ export default function App() {
   const handleTestSfx = useCallback(() => {
     audioManager.unlock();
     audioManager.playTarget();
-  }, []);
+    triggerHaptic('target', vibrationEnabled);
+  }, [vibrationEnabled]);
 
   const handleToggleReducedMotion = useCallback(() => {
     audioManager.playTap();
+    triggerHaptic('tap', vibrationEnabled);
     setProgress((prev) => ({ ...prev, reducedMotion: !prev.reducedMotion }));
-  }, []);
+  }, [vibrationEnabled]);
 
   const handleResetProgress = useCallback(() => {
     audioManager.playTap();
+    triggerHaptic('reset', vibrationEnabled);
     const fresh = clearProgress();
-    setProgress(fresh);
+    setProgress((prev) => ({
+      ...fresh,
+      muted: prev.muted,
+      musicEnabled: prev.musicEnabled,
+      effectsEnabled: prev.effectsEnabled,
+      vibrationEnabled: prev.vibrationEnabled,
+      colorBlindSymbols: prev.colorBlindSymbols,
+      masterVolume: prev.masterVolume,
+      musicVolume: prev.musicVolume,
+      sfxVolume: prev.sfxVolume,
+      reducedMotion: prev.reducedMotion,
+    }));
     setWorldId(fresh.lastWorldId);
-  }, []);
+  }, [vibrationEnabled]);
 
   const handleBack = useCallback(() => {
     audioManager.playTap();
+    triggerHaptic('tap', vibrationEnabled);
     setPaused(false);
+    setLevelComplete(false);
     setHintCoord(null);
     if (tutorialStep !== null) {
       setTutorialStep(null);
@@ -1114,7 +1226,7 @@ export default function App() {
       return;
     }
     setScreen((current) => getBackScreen(current));
-  }, [tutorialStep, screen, activeLevel.isDaily]);
+  }, [tutorialStep, screen, activeLevel.isDaily, vibrationEnabled]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -1370,12 +1482,20 @@ export default function App() {
             <SettingsScreen
               theme={theme}
               muted={progress.muted}
+              musicEnabled={musicEnabled}
+              effectsEnabled={effectsEnabled}
+              vibrationEnabled={vibrationEnabled}
+              colorBlindSymbols={colorBlindSymbols}
               masterVolume={masterVolume}
               musicVolume={musicVolume}
               sfxVolume={sfxVolume}
               reducedMotion={progress.reducedMotion}
               completedCount={progress.completedLevelIds.length}
               onToggleMute={handleToggleMute}
+              onToggleMusicEnabled={handleToggleMusicEnabled}
+              onToggleEffectsEnabled={handleToggleEffectsEnabled}
+              onToggleVibrationEnabled={handleToggleVibrationEnabled}
+              onToggleColorBlindSymbols={handleToggleColorBlindSymbols}
               onChangeMasterVolume={handleSetMasterVolume}
               onChangeMusicVolume={handleSetMusicVolume}
               onChangeSfxVolume={handleSetSfxVolume}

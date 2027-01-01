@@ -13,6 +13,11 @@ import {
   type VolumeSettings,
 } from './audioConfig';
 
+/**
+ * Singleton Web Audio manager routing independent `musicGain` and `sfxGain` buses
+ * into `masterGain`. Loads optional MP3 files from `public/audio/` and falls back
+ * seamlessly to procedural sitar/shehnai/celesta synthesis when absent.
+ */
 class AudioManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -42,7 +47,7 @@ class AudioManager {
   setMuted(muted: boolean): void {
     this.settings.muted = muted;
     this.applyGainValues();
-    if (muted) {
+    if (muted || !this.settings.musicEnabled) {
       this.stopMusic();
     } else if (this.currentWorldId) {
       this.ensureContext(true);
@@ -52,6 +57,22 @@ class AudioManager {
 
   isMuted(): boolean {
     return this.settings.muted;
+  }
+
+  setMusicEnabled(enabled: boolean): void {
+    this.settings.musicEnabled = enabled;
+    this.applyGainValues();
+    if (!enabled || this.settings.muted) {
+      this.stopMusic();
+    } else if (this.currentWorldId) {
+      this.ensureContext(true);
+      this.startCurrentMusic();
+    }
+  }
+
+  setEffectsEnabled(enabled: boolean): void {
+    this.settings.effectsEnabled = enabled;
+    this.applyGainValues();
   }
 
   setMasterVolume(volume: number): void {
@@ -73,6 +94,12 @@ class AudioManager {
     if (partial.muted !== undefined) {
       this.settings.muted = partial.muted;
     }
+    if (partial.musicEnabled !== undefined) {
+      this.settings.musicEnabled = partial.musicEnabled;
+    }
+    if (partial.effectsEnabled !== undefined) {
+      this.settings.effectsEnabled = partial.effectsEnabled;
+    }
     if (partial.masterVolume !== undefined) {
       this.settings.masterVolume = clampVolume(partial.masterVolume);
     }
@@ -83,7 +110,9 @@ class AudioManager {
       this.settings.sfxVolume = clampVolume(partial.sfxVolume);
     }
     this.applyGainValues();
-    if (!this.settings.muted && this.currentWorldId) {
+    if (this.settings.muted || !this.settings.musicEnabled) {
+      this.stopMusic();
+    } else if (this.currentWorldId) {
       this.startCurrentMusic();
     }
   }
@@ -104,7 +133,7 @@ class AudioManager {
     const ctx = this.ensureContext(true);
     if (!ctx) return;
     if (ctx.state === 'running') {
-      if (this.currentWorldId && !this.settings.muted) {
+      if (this.currentWorldId && !this.settings.muted && this.settings.musicEnabled) {
         this.startCurrentMusic();
       }
       return;
@@ -112,7 +141,12 @@ class AudioManager {
     ctx
       .resume()
       .then(() => {
-        if (this.ctx?.state === 'running' && this.currentWorldId && !this.settings.muted) {
+        if (
+          this.ctx?.state === 'running' &&
+          this.currentWorldId &&
+          !this.settings.muted &&
+          this.settings.musicEnabled
+        ) {
           this.startCurrentMusic();
         }
       })
@@ -127,7 +161,7 @@ class AudioManager {
     if (worldChanged) {
       this.stopMusic();
     }
-    if (this.settings.muted) {
+    if (this.settings.muted || !this.settings.musicEnabled) {
       return;
     }
     this.startCurrentMusic();
@@ -204,7 +238,8 @@ class AudioManager {
         if (
           this.ctx?.state === 'running' &&
           this.currentWorldId &&
-          !this.settings.muted
+          !this.settings.muted &&
+          this.settings.musicEnabled
         ) {
           this.startCurrentMusic();
         }
@@ -239,8 +274,12 @@ class AudioManager {
     }
     const now = this.ctx.currentTime;
     const master = this.settings.muted ? 0 : clampVolume(this.settings.masterVolume);
-    const music = clampVolume(this.settings.musicVolume);
-    const sfx = clampVolume(this.settings.sfxVolume);
+    const music = this.settings.musicEnabled
+      ? clampVolume(this.settings.musicVolume)
+      : 0;
+    const sfx = this.settings.effectsEnabled
+      ? clampVolume(this.settings.sfxVolume)
+      : 0;
 
     this.masterGain.gain.setTargetAtTime(master, now, 0.03);
     this.musicGain.gain.setTargetAtTime(music, now, 0.04);
@@ -285,7 +324,7 @@ class AudioManager {
 
   private startCurrentMusic(): void {
     const worldId = this.currentWorldId;
-    if (!worldId) return;
+    if (!worldId || !this.settings.musicEnabled || this.settings.muted) return;
     if (this.activeMusicSource || this.synthMusicTimer !== null) return;
 
     const ctx = this.ensureContext();
@@ -304,6 +343,7 @@ class AudioManager {
           this.musicSessionId === sessionId &&
           this.currentWorldId === worldId &&
           !this.settings.muted &&
+          this.settings.musicEnabled &&
           this.ctx?.state === 'running'
         ) {
           this.stopMusic();
@@ -636,7 +676,8 @@ class AudioManager {
         this.musicSessionId !== sessionId ||
         !this.ctx ||
         !this.musicGain ||
-        this.settings.muted
+        this.settings.muted ||
+        !this.settings.musicEnabled
       ) {
         return;
       }
@@ -684,6 +725,7 @@ class AudioManager {
         this.settings.muted,
         this.settings.masterVolume,
         this.settings.sfxVolume,
+        this.settings.effectsEnabled,
       ) <= 0
     ) {
       return true;

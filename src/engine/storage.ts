@@ -1,3 +1,7 @@
+/**
+ * Client-side persistence using `localStorage` with defensive sanitization.
+ * Guards against corrupt JSON, invalid world/date keys, and out-of-range numbers.
+ */
 import { clampVolume, DEFAULT_VOLUME_SETTINGS } from '../audio/audioConfig';
 import { WORLD_ORDER, type WorldId } from '../styles/theme';
 import {
@@ -14,6 +18,10 @@ export const PROGRESS_STORAGE_KEY = 'utsav_path_of_light_progress_v1';
 
 export const DEFAULT_PROGRESS: SavedProgress = {
   muted: DEFAULT_VOLUME_SETTINGS.muted,
+  musicEnabled: true,
+  effectsEnabled: true,
+  vibrationEnabled: true,
+  colorBlindSymbols: false,
   masterVolume: DEFAULT_VOLUME_SETTINGS.masterVolume,
   musicVolume: DEFAULT_VOLUME_SETTINGS.musicVolume,
   sfxVolume: DEFAULT_VOLUME_SETTINGS.sfxVolume,
@@ -107,6 +115,10 @@ function sanitizeDailyBestByDate(
 export function createEmptyProgress(): SavedProgress {
   return {
     muted: DEFAULT_PROGRESS.muted,
+    musicEnabled: DEFAULT_PROGRESS.musicEnabled,
+    effectsEnabled: DEFAULT_PROGRESS.effectsEnabled,
+    vibrationEnabled: DEFAULT_PROGRESS.vibrationEnabled,
+    colorBlindSymbols: DEFAULT_PROGRESS.colorBlindSymbols,
     masterVolume: DEFAULT_PROGRESS.masterVolume,
     musicVolume: DEFAULT_PROGRESS.musicVolume,
     sfxVolume: DEFAULT_PROGRESS.sfxVolume,
@@ -260,6 +272,10 @@ export function loadProgress(): SavedProgress {
 
     return {
       muted: Boolean(parsed.muted),
+      musicEnabled: parsed.musicEnabled !== false,
+      effectsEnabled: parsed.effectsEnabled !== false,
+      vibrationEnabled: parsed.vibrationEnabled !== false,
+      colorBlindSymbols: Boolean(parsed.colorBlindSymbols),
       masterVolume:
         typeof parsed.masterVolume === 'number'
           ? clampVolume(parsed.masterVolume)

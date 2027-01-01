@@ -112,6 +112,10 @@ export interface DailyBestRecord {
 
 export interface SavedProgress {
   muted: boolean;
+  musicEnabled?: boolean;
+  effectsEnabled?: boolean;
+  vibrationEnabled?: boolean;
+  colorBlindSymbols?: boolean;
   masterVolume?: number;
   musicVolume?: number;
   sfxVolume?: number;

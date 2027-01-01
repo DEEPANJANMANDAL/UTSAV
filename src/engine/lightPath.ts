@@ -1,3 +1,9 @@
+/**
+ * Pure optical simulation engine for Utsav.
+ * Traces beams from every emitter through mirrors, arrow prisms, crystal splitters,
+ * twin portals, stained-glass ornaments, and beat-gated pandal doors using a BFS ray queue
+ * with `(col, row, dir, color)` cycle detection so loops terminate safely.
+ */
 import type {
   BeamSegment,
   Direction,
@@ -9,6 +15,7 @@ import type {
   TraceResult,
 } from './types';
 
+/** Clockwise turn order used when tapping an Arrow Prism tile. */
 export const ROTATE_DIRECTIONS: readonly Direction[] = [
   'up',
   'right',

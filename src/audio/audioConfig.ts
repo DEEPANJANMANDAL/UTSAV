@@ -11,6 +11,8 @@ export type AudioSfxId =
 
 export interface VolumeSettings {
   muted: boolean;
+  musicEnabled: boolean;
+  effectsEnabled: boolean;
   masterVolume: number;
   musicVolume: number;
   sfxVolume: number;
@@ -18,6 +20,8 @@ export interface VolumeSettings {
 
 export const DEFAULT_VOLUME_SETTINGS: VolumeSettings = {
   muted: false,
+  musicEnabled: true,
+  effectsEnabled: true,
   masterVolume: 0.85,
   musicVolume: 0.55,
   sfxVolume: 0.8,
@@ -239,8 +243,9 @@ export function computeEffectiveGain(
   muted: boolean,
   masterVolume: number,
   channelVolume: number,
+  channelEnabled = true,
 ): number {
-  if (muted) return 0;
+  if (muted || !channelEnabled) return 0;
   return clampVolume(masterVolume) * clampVolume(channelVolume);
 }
 
